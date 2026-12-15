@@ -1,0 +1,57 @@
+/* eslint-disable */
+  /**
+   * Generated `api` utility.
+   *
+   * THIS CODE IS AUTOMATICALLY GENERATED.
+   *
+   * To regenerate, run `npx convex dev`.
+   * @module
+   */
+  
+  import type { ApiFromModules, FilterApi, FunctionReference } from "convex/server";
+  import type * as crons from "../crons.js";
+import type * as hackathons from "../hackathons.js";
+import type * as integrations_firecrawl from "../integrations/firecrawl.js";
+import type * as integrations_supermemory from "../integrations/supermemory.js";
+import type * as lib_normalize from "../lib/normalize.js";
+import type * as lib_prefs from "../lib/prefs.js";
+import type * as lib_scoring from "../lib/scoring.js";
+import type * as lib_validators from "../lib/validators.js";
+import type * as memory from "../memory.js";
+import type * as preferences from "../preferences.js";
+import type * as scrape from "../scrape.js";
+import type * as scrapeState from "../scrapeState.js";
+import type * as sources_detail from "../sources/detail.js";
+import type * as sources_devpost from "../sources/devpost.js";
+import type * as sources_index from "../sources/index.js";
+import type * as sources_types from "../sources/types.js";
+
+  /**
+   * A utility for referencing Convex functions in your app's API.
+   *
+   * Usage:
+   * ```js
+   * const myFunctionReference = api.myModule.myFunction;
+   * ```
+   */
+  declare const fullApi: ApiFromModules<{
+    "crons": typeof crons,
+"hackathons": typeof hackathons,
+"integrations/firecrawl": typeof integrations_firecrawl,
+"integrations/supermemory": typeof integrations_supermemory,
+"lib/normalize": typeof lib_normalize,
+"lib/prefs": typeof lib_prefs,
+"lib/scoring": typeof lib_scoring,
+"lib/validators": typeof lib_validators,
+"memory": typeof memory,
+"preferences": typeof preferences,
+"scrape": typeof scrape,
+"scrapeState": typeof scrapeState,
+"sources/detail": typeof sources_detail,
+"sources/devpost": typeof sources_devpost,
+"sources/index": typeof sources_index,
+"sources/types": typeof sources_types,
+  }>;
+  export declare const api: FilterApi<typeof fullApi, FunctionReference<any, "public">>;
+  export declare const internal: FilterApi<typeof fullApi, FunctionReference<any, "internal">>;
+  

@@ -1,0 +1,104 @@
+// Supermemory partner integration: the only file that talks to Supermemory.
+// Stores why the owner liked, dismissed or entered a hackathon, and searches
+// those memories to give new listings a learned "taste" boost.
+
+import { Supermemory } from "supermemory";
+
+/** All of the owner's memories live in one namespace. */
+export const NAMESPACE = "hackathon-radar-owner";
+
+export type MemoryKind = "like" | "dismiss" | "entered";
+
+let client: Supermemory | null = null;
+
+function getClient(): Supermemory {
+  const apiKey = process.env.SUPERMEMORY_API_KEY;
+  if (!apiKey) {
+    throw new Error("SUPERMEMORY_API_KEY is not set in the Convex environment");
+  }
+  client ??= new Supermemory({ apiKey, maxRetries: 2, timeoutInSeconds: 30 });
+  return client;
+}
+
+export function supermemoryConfigured() {
+  return Boolean(process.env.SUPERMEMORY_API_KEY);
+}
+
+const SUPPORTING_CONTEXT =
+  "These are a developer's reactions to hackathon listings. Learn which kinds of hackathons they like, enter, or dismiss and why: themes, prize size, platform requirements, online vs in person, eligibility, timing.";
+
+export async function rememberReaction(input: {
+  actionId: string;
+  kind: MemoryKind;
+  hackathonName: string;
+  description: string;
+  reason?: string;
+}): Promise<string> {
+  const verb =
+    input.kind === "like"
+      ? "liked"
+      : input.kind === "entered"
+        ? "entered"
+        : "dismissed";
+  const content = [
+    `The developer ${verb} the hackathon "${input.hackathonName}".`,
+    input.reason ? `Their reason: ${input.reason}.` : undefined,
+    `About it: ${input.description}`,
+  ]
+    .filter(Boolean)
+    .join("\n");
+  const res = await getClient().add(NAMESPACE, {
+    content,
+    id: `action-${input.actionId}`,
+    supportingContext: SUPPORTING_CONTEXT,
+    metadata: { kind: input.kind, hackathon: input.hackathonName },
+    date: new Date().toISOString(),
+  });
+  return res.id;
+}
+
+/**
+ * Score how close a hackathon is to what the owner liked vs dismissed.
+ * Returns a boost in [-20, 20] and a short reason, or null with no signal.
+ */
+export async function tasteFor(description: string): Promise<{
+  boost: number;
+  reason: string;
+} | null> {
+  const { results } = await getClient().search(NAMESPACE, {
+    query: description,
+    searchMode: "hybrid",
+    limit: 6,
+    threshold: 0.35,
+  });
+  let pos = 0;
+  let neg = 0;
+  let top: { kind: string; text: string; sim: number } | null = null;
+  for (const r of results) {
+    const kind = String(r.metadata?.kind ?? "");
+    const sim = r.similarity ?? 0;
+    if (kind === "like" || kind === "entered") pos += sim;
+    else if (kind === "dismiss") neg += sim;
+    else continue;
+    if (!top || sim > top.sim) {
+      top = { kind, text: String(r.metadata?.hackathon ?? r.memory ?? ""), sim };
+    }
+  }
+  if (!top || (pos === 0 && neg === 0)) return null;
+  const boost = Math.max(-20, Math.min(20, Math.round((pos - neg) * 15)));
+  if (boost === 0) return null;
+  const reason =
+    boost > 0
+      ? `Similar to ${top.kind === "entered" ? "one you entered" : "one you liked"}${top.text ? `: ${top.text}` : ""}`
+      : `Similar to one you dismissed${top.text ? `: ${top.text}` : ""}`;
+  return { boost, reason };
+}
+
+/** Plain-language summary of what Supermemory has learned, for the UI. */
+export async function learnedProfile(): Promise<string[]> {
+  const { profile } = await getClient().profile(NAMESPACE);
+  return [...profile.static, ...profile.dynamic]
+    .map((m) => m.memory)
+    .filter(Boolean)
+    .slice(0, 8);
+}
