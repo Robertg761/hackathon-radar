@@ -1,13 +1,13 @@
 import { v } from "convex/values";
 import { mutation, query } from "./_generated/server";
-import { internal } from "./_generated/api";
-import { assertOwner } from "./lib/owner";
 import { getPrefs } from "./lib/prefs";
+import { checkVisitorId, visitorIdArg } from "./lib/visitor";
 
 export const get = query({
-  args: {},
-  handler: async (ctx) => {
-    const p = await getPrefs(ctx);
+  args: { visitorId: visitorIdArg },
+  handler: async (ctx, { visitorId }) => {
+    checkVisitorId(visitorId);
+    const p = await getPrefs(ctx, visitorId);
     return {
       country: p.country,
       preferOnline: p.preferOnline,
@@ -15,23 +15,23 @@ export const get = query({
       requireFreeStack: p.requireFreeStack,
       minBuildDays: p.minBuildDays,
       prizeWeight: p.prizeWeight,
-      hideDismissed: p.hideDismissed,
     };
   },
 });
 
+/** Change this visitor's preferences. Rankings update live through `list`. */
 export const update = mutation({
   args: {
+    visitorId: visitorIdArg,
     preferOnline: v.optional(v.boolean()),
     avoidPlatformLockIn: v.optional(v.boolean()),
     requireFreeStack: v.optional(v.boolean()),
     minBuildDays: v.optional(v.number()),
     prizeWeight: v.optional(v.number()),
-    ownerKey: v.optional(v.string()),
   },
-  handler: async (ctx, { ownerKey, ...patch }) => {
-    assertOwner(ownerKey);
-    const current = await getPrefs(ctx);
+  handler: async (ctx, { visitorId, ...patch }) => {
+    checkVisitorId(visitorId);
+    const current = await getPrefs(ctx, visitorId);
     const clean = Object.fromEntries(
       Object.entries(patch).filter(([, val]) => val !== undefined),
     );
@@ -44,8 +44,7 @@ export const update = mutation({
     if ("_id" in current) {
       await ctx.db.patch(current._id, clean);
     } else {
-      await ctx.db.insert("preferences", { ...current, ...clean, key: "owner" });
+      await ctx.db.insert("preferences", { ...current, ...clean, key: visitorId });
     }
-    await ctx.scheduler.runAfter(0, internal.hackathons.rescoreAll, {});
   },
 });

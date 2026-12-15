@@ -16,10 +16,10 @@ import type * as integrations_firecrawl from "../integrations/firecrawl.js";
 import type * as integrations_sentry from "../integrations/sentry.js";
 import type * as integrations_supermemory from "../integrations/supermemory.js";
 import type * as lib_normalize from "../lib/normalize.js";
-import type * as lib_owner from "../lib/owner.js";
 import type * as lib_prefs from "../lib/prefs.js";
 import type * as lib_scoring from "../lib/scoring.js";
 import type * as lib_validators from "../lib/validators.js";
+import type * as lib_visitor from "../lib/visitor.js";
 import type * as memory from "../memory.js";
 import type * as preferences from "../preferences.js";
 import type * as scrape from "../scrape.js";
@@ -46,10 +46,10 @@ import type * as sources_types from "../sources/types.js";
 "integrations/sentry": typeof integrations_sentry,
 "integrations/supermemory": typeof integrations_supermemory,
 "lib/normalize": typeof lib_normalize,
-"lib/owner": typeof lib_owner,
 "lib/prefs": typeof lib_prefs,
 "lib/scoring": typeof lib_scoring,
 "lib/validators": typeof lib_validators,
+"lib/visitor": typeof lib_visitor,
 "memory": typeof memory,
 "preferences": typeof preferences,
 "scrape": typeof scrape,

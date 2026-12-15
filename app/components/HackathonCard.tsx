@@ -5,7 +5,7 @@ import { useState } from "react";
 import { api } from "@/convex/_generated/api";
 import type { Doc } from "@/convex/_generated/dataModel";
 import { countdown, shortDate } from "./hooks";
-import { useOwner } from "./owner";
+import { useVisitorId } from "./visitor";
 
 const QUICK_REASONS = [
   "Locked to a sponsor platform",
@@ -34,12 +34,12 @@ export function HackathonCard({
   index: number;
 }) {
   const mutate = useMutation(api.hackathons.act);
-  const { ownerKey, isOwner } = useOwner();
+  const visitorId = useVisitorId();
   const act = (a: {
     id: Doc<"hackathons">["_id"];
     kind: "like" | "dismiss" | "entered" | "clear";
     reason?: string;
-  }) => mutate({ ...a, ownerKey });
+  }) => (visitorId ? mutate({ ...a, visitorId }) : Promise.resolve());
   const [dismissing, setDismissing] = useState(false);
   const [reason, setReason] = useState("");
   const [showWhy, setShowWhy] = useState(false);
@@ -167,47 +167,43 @@ export function HackathonCard({
         <span className={`mr-auto font-mono text-xs ${toneClass[cd.tone]}`}>
           {cd.text}
         </span>
-        {isOwner && (
-          <>
-            <IconButton
-              label={h.myStatus === "liked" ? "Unlike" : "Like"}
-              active={h.myStatus === "liked"}
-              onClick={() =>
-                act({
-                  id: h._id,
-                  kind: h.myStatus === "liked" ? "clear" : "like",
-                })
-              }
-            >
-              ♥
-            </IconButton>
-            <IconButton
-              label={
-                h.myStatus === "entered" ? "Unmark entered" : "Mark entered"
-              }
-              active={h.myStatus === "entered"}
-              onClick={() =>
-                act({
-                  id: h._id,
-                  kind: h.myStatus === "entered" ? "clear" : "entered",
-                })
-              }
-            >
-              ✓
-            </IconButton>
-            <IconButton
-              label={h.myStatus === "dismissed" ? "Restore" : "Dismiss"}
-              active={h.myStatus === "dismissed"}
-              onClick={() =>
-                h.myStatus === "dismissed"
-                  ? act({ id: h._id, kind: "clear" })
-                  : setDismissing(true)
-              }
-            >
-              ✕
-            </IconButton>
-          </>
-        )}
+        <>
+          <IconButton
+            label={h.myStatus === "liked" ? "Unlike" : "Like"}
+            active={h.myStatus === "liked"}
+            onClick={() =>
+              act({
+                id: h._id,
+                kind: h.myStatus === "liked" ? "clear" : "like",
+              })
+            }
+          >
+            ♥
+          </IconButton>
+          <IconButton
+            label={h.myStatus === "entered" ? "Unmark entered" : "Mark entered"}
+            active={h.myStatus === "entered"}
+            onClick={() =>
+              act({
+                id: h._id,
+                kind: h.myStatus === "entered" ? "clear" : "entered",
+              })
+            }
+          >
+            ✓
+          </IconButton>
+          <IconButton
+            label={h.myStatus === "dismissed" ? "Restore" : "Dismiss"}
+            active={h.myStatus === "dismissed"}
+            onClick={() =>
+              h.myStatus === "dismissed"
+                ? act({ id: h._id, kind: "clear" })
+                : setDismissing(true)
+            }
+          >
+            ✕
+          </IconButton>
+        </>
         <a
           href={h.url}
           target="_blank"

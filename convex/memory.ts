@@ -1,6 +1,7 @@
 "use node";
-// Supermemory wiring: remember every like / dismiss / entered with its reason,
-// then use those memories to nudge the ranking of listings not yet acted on.
+// Supermemory wiring: remember every like / dismiss / entered with its reason
+// in that visitor's own memory space, then use those memories to nudge the
+// ranking of listings the visitor hasn't reacted to yet.
 
 import { action, internalAction } from "./_generated/server";
 import { internal } from "./_generated/api";
@@ -13,8 +14,9 @@ import {
 } from "./integrations/supermemory";
 import { reportError } from "./integrations/sentry";
 import { describeHackathon } from "./lib/prefs";
+import { checkVisitorId } from "./lib/visitor";
 
-const TASTE_CANDIDATES = 15;
+const TASTE_CANDIDATES = 12;
 // Supermemory processes new documents asynchronously; give it a moment.
 const TASTE_DELAY_MS = 45_000;
 
@@ -23,9 +25,11 @@ export const remember = internalAction({
   handler: async (ctx, { actionId }) => {
     if (!supermemoryConfigured()) return;
     const data = await ctx.runQuery(internal.hackathons.getForMemory, { actionId });
-    if (!data || data.action.kind === "clear") return;
+    if (!data || data.action.kind === "clear" || !data.action.visitorId) return;
+    const visitorId = data.action.visitorId;
     try {
       const memoryId = await rememberReaction({
+        visitorId,
         actionId,
         kind: data.action.kind,
         hackathonName: data.hackathon.name,
@@ -33,7 +37,7 @@ export const remember = internalAction({
         reason: data.action.reason,
       });
       await ctx.runMutation(internal.hackathons.setActionMemory, { actionId, memoryId });
-      await ctx.scheduler.runAfter(TASTE_DELAY_MS, internal.memory.refreshTaste, {});
+      await ctx.scheduler.runAfter(TASTE_DELAY_MS, internal.memory.refreshTaste, { visitorId });
     } catch (e) {
       await reportError(e, { area: "memory", step: "remember", actionId });
       await ctx.runMutation(internal.hackathons.setActionMemory, {
@@ -45,36 +49,44 @@ export const remember = internalAction({
 });
 
 export const refreshTaste = internalAction({
-  args: {},
-  handler: async (ctx) => {
+  args: { visitorId: v.string() },
+  handler: async (ctx, { visitorId }) => {
     if (!supermemoryConfigured()) return;
     const candidates = await ctx.runQuery(internal.hackathons.tasteCandidates, {
+      visitorId,
       limit: TASTE_CANDIDATES,
     });
     const updates = await Promise.all(
       candidates.map(async (h) => {
         try {
-          const t = await tasteFor(describeHackathon(h));
+          const t = await tasteFor(visitorId, describeHackathon(h));
           return { id: h._id, boost: t?.boost, reason: t?.reason };
         } catch (e) {
           await reportError(e, { area: "memory", step: "taste", hackathon: h.name });
-          return { id: h._id, boost: h.tasteBoost, reason: h.tasteReason };
+          return null;
         }
       }),
     );
-    await ctx.runMutation(internal.hackathons.setTaste, { updates });
+    await ctx.runMutation(internal.hackathons.setTaste, {
+      visitorId,
+      updates: updates.filter((u) => u !== null),
+    });
   },
 });
 
-/** "What Radar has learned about you", read from Supermemory's profile. */
+/** "What Radar has learned about you", read from this visitor's Supermemory profile. */
 export const learned = action({
-  args: {},
-  handler: async (): Promise<{ ready: boolean; lines: string[] }> => {
+  args: { visitorId: v.string() },
+  handler: async (_ctx, { visitorId }): Promise<{ ready: boolean; lines: string[] }> => {
+    checkVisitorId(visitorId);
     if (!supermemoryConfigured()) return { ready: false, lines: [] };
     try {
-      return { ready: true, lines: await learnedProfile() };
+      return { ready: true, lines: await learnedProfile(visitorId) };
     } catch (e) {
-      await reportError(e, { area: "memory", step: "profile" });
+      // A brand-new visitor has no profile yet; that's not an error worth reporting.
+      if (!/not.?found|404/i.test(String(e))) {
+        await reportError(e, { area: "memory", step: "profile" });
+      }
       return { ready: true, lines: [] };
     }
   },

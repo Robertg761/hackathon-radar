@@ -56,11 +56,14 @@ export default defineSchema({
     lastSeenAt: v.number(),
     enrichedAt: v.optional(v.number()),
 
+    // Baseline score with default preferences. Each visitor's own score is
+    // computed at read time from their preferences and learned taste.
     score: v.number(),
     scoreReasons: v.array(scoreReason),
+
+    // Legacy single-owner fields from before per-visitor state; unused.
     tasteBoost: v.optional(v.number()),
     tasteReason: v.optional(v.string()),
-
     myStatus: v.optional(myStatus),
     dismissReason: v.optional(v.string()),
   })
@@ -69,9 +72,9 @@ export default defineSchema({
     .index("by_firstSeenAt", ["firstSeenAt"])
     .index("by_enrichedAt", ["enrichedAt"]),
 
-  // Single-row settings for the owner of this radar.
+  // Ranking preferences, one row per visitor (key = anonymous visitor id).
   preferences: defineTable({
-    key: v.literal("owner"),
+    key: v.string(),
     country: v.string(),
     preferOnline: v.boolean(),
     avoidPlatformLockIn: v.boolean(),
@@ -81,8 +84,9 @@ export default defineSchema({
     hideDismissed: v.boolean(),
   }).index("by_key", ["key"]),
 
-  // Append-only log of what the owner did, mirrored into Supermemory.
+  // Append-only log of what each visitor did, mirrored into Supermemory.
   userActions: defineTable({
+    visitorId: v.optional(v.string()),
     hackathonId: v.id("hackathons"),
     kind: v.union(
       v.literal("like"),
@@ -96,11 +100,32 @@ export default defineSchema({
     memoryError: v.optional(v.string()),
   }).index("by_hackathon", ["hackathonId"]),
 
-  // "New since you last looked" marker.
+  // "New since you last looked" marker, one row per visitor.
   viewerState: defineTable({
-    key: v.literal("owner"),
+    key: v.string(),
     lastSeenAt: v.number(),
   }).index("by_key", ["key"]),
+
+  // Each visitor's current like / dismiss / entered state per hackathon.
+  visitorStatus: defineTable({
+    visitorId: v.string(),
+    hackathonId: v.id("hackathons"),
+    status: myStatus,
+    reason: v.optional(v.string()),
+    updatedAt: v.number(),
+  })
+    .index("by_visitor", ["visitorId"])
+    .index("by_visitor_hackathon", ["visitorId", "hackathonId"]),
+
+  // Learned taste from Supermemory: a score nudge per visitor per hackathon.
+  visitorTaste: defineTable({
+    visitorId: v.string(),
+    hackathonId: v.id("hackathons"),
+    boost: v.number(),
+    reason: v.string(),
+  })
+    .index("by_visitor", ["visitorId"])
+    .index("by_visitor_hackathon", ["visitorId", "hackathonId"]),
 
   // Per-page cache so unchanged pages are not re-extracted.
   scrapePages: defineTable({

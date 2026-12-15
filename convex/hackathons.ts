@@ -9,17 +9,24 @@ import {
 } from "./_generated/server";
 import { internal } from "./_generated/api";
 import { canadaEligibility, dedupeKey } from "./lib/normalize";
-import { assertOwner, ownerLockEnabled } from "./lib/owner";
 import { getPrefs } from "./lib/prefs";
-import { scoreHackathon } from "./lib/scoring";
+import { DEFAULT_PREFERENCES, scoreHackathon } from "./lib/scoring";
+import { checkVisitorId, visitorIdArg } from "./lib/visitor";
 import { rawListing, rawListingPatch } from "./lib/validators";
 
 const DAY = 24 * 60 * 60 * 1000;
 
 // ---------------------------------------------------------------- queries
 
+type View = "matches" | "liked" | "entered" | "dismissed" | "all";
+
+/**
+ * Hackathons ranked for one visitor: their preferences, their like / dismiss /
+ * entered state, and the taste Supermemory learned from their reactions.
+ */
 export const list = query({
   args: {
+    visitorId: visitorIdArg,
     view: v.union(
       v.literal("matches"),
       v.literal("liked"),
@@ -28,48 +35,91 @@ export const list = query({
       v.literal("all"),
     ),
   },
-  handler: async (ctx, { view }) => {
+  handler: async (ctx, { visitorId, view }) => {
+    checkVisitorId(visitorId);
     const now = Date.now();
+    const prefs = await getPrefs(ctx, visitorId);
+    const statuses = new Map(
+      (
+        await ctx.db
+          .query("visitorStatus")
+          .withIndex("by_visitor", (q) => q.eq("visitorId", visitorId))
+          .take(1000)
+      ).map((s) => [s.hackathonId, s]),
+    );
+    const tastes = new Map(
+      (
+        await ctx.db
+          .query("visitorTaste")
+          .withIndex("by_visitor", (q) => q.eq("visitorId", visitorId))
+          .take(1000)
+      ).map((t) => [t.hackathonId, t]),
+    );
     const rows = await ctx.db
       .query("hackathons")
       .withIndex("by_score")
       .order("desc")
       .take(300);
-    return rows.filter((h) => {
-      switch (view) {
-        case "matches":
-          return (
-            h.myStatus !== "dismissed" &&
-            (h.deadlineAt === undefined || h.deadlineAt > now)
-          );
-        case "liked":
-          return h.myStatus === "liked";
-        case "entered":
-          return h.myStatus === "entered";
-        case "dismissed":
-          return h.myStatus === "dismissed";
-        case "all":
-          return true;
-      }
-    });
+
+    return rows
+      .map((h) => {
+        const status = statuses.get(h._id);
+        const taste = tastes.get(h._id);
+        const { score, reasons } = scoreHackathon(
+          { ...h, tasteBoost: taste?.boost, tasteReason: taste?.reason },
+          prefs,
+          now,
+        );
+        return {
+          ...h,
+          score,
+          scoreReasons: reasons,
+          myStatus: status?.status,
+          dismissReason: status?.reason,
+        };
+      })
+      .filter((h) => matchesView(h, view as View, now))
+      .sort((a, b) => b.score - a.score);
   },
 });
+
+function matchesView(
+  h: { myStatus?: string; deadlineAt?: number },
+  view: View,
+  now: number,
+) {
+  switch (view) {
+    case "matches":
+      return h.myStatus !== "dismissed" && (h.deadlineAt === undefined || h.deadlineAt > now);
+    case "liked":
+      return h.myStatus === "liked";
+    case "entered":
+      return h.myStatus === "entered";
+    case "dismissed":
+      return h.myStatus === "dismissed";
+    case "all":
+      return true;
+  }
+}
 
 export const viewerState = query({
-  args: {},
-  handler: async (ctx) => {
+  args: { visitorId: visitorIdArg },
+  handler: async (ctx, { visitorId }) => {
+    checkVisitorId(visitorId);
     const row = await ctx.db
       .query("viewerState")
-      .withIndex("by_key", (q) => q.eq("key", "owner"))
+      .withIndex("by_key", (q) => q.eq("key", visitorId))
       .unique();
-    return { lastSeenAt: row?.lastSeenAt ?? 0, locked: ownerLockEnabled() };
+    // A first-time visitor sees nothing as "new"; everything is new to them.
+    return { lastSeenAt: row?.lastSeenAt ?? null };
   },
 });
 
-// ---------------------------------------------------------------- owner actions
+// ---------------------------------------------------------------- visitor actions
 
 export const act = mutation({
   args: {
+    visitorId: visitorIdArg,
     id: v.id("hackathons"),
     kind: v.union(
       v.literal("like"),
@@ -78,57 +128,69 @@ export const act = mutation({
       v.literal("clear"),
     ),
     reason: v.optional(v.string()),
-    ownerKey: v.optional(v.string()),
   },
-  handler: async (ctx, { id, kind, reason, ownerKey }) => {
-    assertOwner(ownerKey);
+  handler: async (ctx, { visitorId, id, kind, reason }) => {
+    checkVisitorId(visitorId);
     const h = await ctx.db.get(id);
     if (!h) throw new Error("Hackathon not found");
     const trimmed = reason?.trim().slice(0, 300) || undefined;
-    await ctx.db.patch(id, {
-      myStatus:
-        kind === "like"
-          ? "liked"
-          : kind === "dismiss"
-            ? "dismissed"
-            : kind === "entered"
-              ? "entered"
-              : undefined,
-      dismissReason: kind === "dismiss" ? trimmed : undefined,
-    });
+    const existing = await ctx.db
+      .query("visitorStatus")
+      .withIndex("by_visitor_hackathon", (q) =>
+        q.eq("visitorId", visitorId).eq("hackathonId", id),
+      )
+      .unique();
+    if (kind === "clear") {
+      if (existing) await ctx.db.delete(existing._id);
+    } else {
+      const row = {
+        visitorId,
+        hackathonId: id,
+        status:
+          kind === "like"
+            ? ("liked" as const)
+            : kind === "dismiss"
+              ? ("dismissed" as const)
+              : ("entered" as const),
+        reason: kind === "dismiss" ? trimmed : undefined,
+        updatedAt: Date.now(),
+      };
+      if (existing) await ctx.db.replace(existing._id, row);
+      else await ctx.db.insert("visitorStatus", row);
+    }
     const actionId = await ctx.db.insert("userActions", {
+      visitorId,
       hackathonId: id,
       kind,
       reason: trimmed,
       createdAt: Date.now(),
     });
     if (kind !== "clear") {
-      // Teach Supermemory, then refresh learned taste once it has processed.
+      // Teach this visitor's Supermemory space, then refresh their taste.
       await ctx.scheduler.runAfter(0, internal.memory.remember, { actionId });
     }
   },
 });
 
 export const markAllSeen = mutation({
-  args: { ownerKey: v.optional(v.string()) },
-  handler: async (ctx, { ownerKey }) => {
-    // Visitors' visits shouldn't reset the owner's "new" markers.
-    if (ownerLockEnabled() && ownerKey !== process.env.OWNER_KEY) return;
+  args: { visitorId: visitorIdArg },
+  handler: async (ctx, { visitorId }) => {
+    checkVisitorId(visitorId);
     const row = await ctx.db
       .query("viewerState")
-      .withIndex("by_key", (q) => q.eq("key", "owner"))
+      .withIndex("by_key", (q) => q.eq("key", visitorId))
       .unique();
     const now = Date.now();
     if (row) await ctx.db.patch(row._id, { lastSeenAt: now });
-    else await ctx.db.insert("viewerState", { key: "owner", lastSeenAt: now });
+    else await ctx.db.insert("viewerState", { key: visitorId, lastSeenAt: now });
   },
 });
 
 // ---------------------------------------------------------------- scraper writes
 
+/** Baseline score with default preferences, used for ordering and enrichment. */
 async function rescore(ctx: MutationCtx, h: Doc<"hackathons">) {
-  const prefs = await getPrefs(ctx);
-  const { score, reasons } = scoreHackathon(h, prefs, Date.now());
+  const { score, reasons } = scoreHackathon(h, DEFAULT_PREFERENCES, Date.now());
   await ctx.db.patch(h._id, { score, scoreReasons: reasons });
 }
 
@@ -247,7 +309,6 @@ export const pickForEnrichment = internalQuery({
       .filter(
         (h) =>
           !h.enrichedAt &&
-          h.myStatus !== "dismissed" &&
           (h.deadlineAt === undefined || h.deadlineAt > now + DAY),
       )
       .slice(0, limit)
@@ -290,8 +351,10 @@ export const markEnrichFailed = internalMutation({
   },
 });
 
+/** Replace one visitor's learned-taste nudges for the given hackathons. */
 export const setTaste = internalMutation({
   args: {
+    visitorId: v.string(),
     updates: v.array(
       v.object({
         id: v.id("hackathons"),
@@ -300,12 +363,21 @@ export const setTaste = internalMutation({
       }),
     ),
   },
-  handler: async (ctx, { updates }) => {
+  handler: async (ctx, { visitorId, updates }) => {
     for (const u of updates) {
-      const h = await ctx.db.get(u.id);
-      if (!h) continue;
-      await ctx.db.patch(u.id, { tasteBoost: u.boost, tasteReason: u.reason });
-      await rescore(ctx, (await ctx.db.get(u.id))!);
+      const existing = await ctx.db
+        .query("visitorTaste")
+        .withIndex("by_visitor_hackathon", (q) =>
+          q.eq("visitorId", visitorId).eq("hackathonId", u.id),
+        )
+        .unique();
+      if (!u.boost || !u.reason) {
+        if (existing) await ctx.db.delete(existing._id);
+        continue;
+      }
+      const row = { visitorId, hackathonId: u.id, boost: u.boost, reason: u.reason };
+      if (existing) await ctx.db.replace(existing._id, row);
+      else await ctx.db.insert("visitorTaste", row);
     }
   },
 });
@@ -314,10 +386,9 @@ export const setTaste = internalMutation({
 export const rescoreAll = internalMutation({
   args: {},
   handler: async (ctx) => {
-    const prefs = await getPrefs(ctx);
     const now = Date.now();
     for await (const h of ctx.db.query("hackathons")) {
-      const { score, reasons } = scoreHackathon(h, prefs, now);
+      const { score, reasons } = scoreHackathon(h, DEFAULT_PREFERENCES, now);
       await ctx.db.patch(h._id, { score, scoreReasons: reasons });
     }
   },
@@ -334,22 +405,29 @@ export const getForMemory = internalQuery({
   },
 });
 
+/** Top listings this visitor hasn't reacted to yet, to score against their taste. */
 export const tasteCandidates = internalQuery({
-  args: { limit: v.number() },
-  handler: async (ctx, { limit }) => {
+  args: { visitorId: v.string(), limit: v.number() },
+  handler: async (ctx, { visitorId, limit }) => {
     const now = Date.now();
+    const acted = new Set(
+      (
+        await ctx.db
+          .query("visitorStatus")
+          .withIndex("by_visitor", (q) => q.eq("visitorId", visitorId))
+          .take(1000)
+      ).map((s) => s.hackathonId),
+    );
     const rows = await ctx.db
       .query("hackathons")
       .withIndex("by_score")
       .order("desc")
       .take(200);
     return rows
-      .filter((h) => !h.myStatus && (h.deadlineAt === undefined || h.deadlineAt > now))
+      .filter((h) => !acted.has(h._id) && (h.deadlineAt === undefined || h.deadlineAt > now))
       .slice(0, limit);
   },
 });
-
-export type HackathonId = Id<"hackathons">;
 
 export const setActionMemory = internalMutation({
   args: {
@@ -362,9 +440,12 @@ export const setActionMemory = internalMutation({
   },
 });
 
-/** Lets the UI check a saved owner key without exposing the real one. */
-export const checkOwner = query({
-  args: { ownerKey: v.optional(v.string()) },
-  handler: async (_ctx, { ownerKey }) =>
-    !ownerLockEnabled() || ownerKey === process.env.OWNER_KEY,
+/** Open hackathons by baseline score, for the /status health check. */
+export const baselineTop = internalQuery({
+  args: {},
+  handler: async (ctx) => {
+    const now = Date.now();
+    const rows = await ctx.db.query("hackathons").withIndex("by_score").order("desc").take(300);
+    return rows.filter((h) => h.deadlineAt === undefined || h.deadlineAt > now);
+  },
 });

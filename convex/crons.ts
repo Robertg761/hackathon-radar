@@ -8,10 +8,7 @@ const crons = cronJobs();
 // cost only a few Firecrawl credits.
 crons.interval("scrape hackathon sources", { hours: 4 }, internal.scrape.tick, {});
 
-// Deadlines move every day, so countdown-based scores need a refresh.
+// Deadlines move every day, so the baseline scores need a refresh.
 crons.interval("rescore hackathons", { hours: 6 }, internal.hackathons.rescoreAll, {});
-
-// Re-apply learned taste from Supermemory to the current top listings.
-crons.daily("refresh learned taste", { hourUTC: 9 }, internal.memory.refreshTaste, {});
 
 export default crons;

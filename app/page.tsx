@@ -6,7 +6,7 @@ import { api } from "@/convex/_generated/api";
 import { HackathonCard } from "./components/HackathonCard";
 import { Learned, Preferences, ScrapeLog } from "./components/Sidebar";
 import { useNow } from "./components/hooks";
-import { OwnerProvider, useOwner } from "./components/owner";
+import { VisitorProvider, useVisitorId } from "./components/visitor";
 
 const VIEWS = [
   { id: "matches", label: "Matches" },
@@ -18,17 +18,23 @@ type View = (typeof VIEWS)[number]["id"];
 
 export default function Home() {
   return (
-    <OwnerProvider>
+    <VisitorProvider>
       <Radar />
-    </OwnerProvider>
+    </VisitorProvider>
   );
 }
 
 function Radar() {
-  const { ownerKey, isOwner, locked } = useOwner();
+  const visitorId = useVisitorId();
   const [view, setView] = useState<View>("matches");
-  const hackathons = useQuery(api.hackathons.list, { view });
-  const viewer = useQuery(api.hackathons.viewerState);
+  const hackathons = useQuery(
+    api.hackathons.list,
+    visitorId ? { view, visitorId } : "skip",
+  );
+  const viewer = useQuery(
+    api.hackathons.viewerState,
+    visitorId ? { visitorId } : "skip",
+  );
   const markAllSeen = useMutation(api.hackathons.markAllSeen);
   const scanNow = useAction(api.scrape.scanNow);
   const now = useNow(1000);
@@ -41,20 +47,24 @@ function Radar() {
   const baseline = useRef<number | null>(null);
   const [baselineAt, setBaselineAt] = useState<number | null>(null);
   useEffect(() => {
-    if (viewer && baseline.current === null) {
-      baseline.current = viewer.lastSeenAt;
-      setBaselineAt(viewer.lastSeenAt);
+    if (viewer && visitorId && baseline.current === null) {
+      // First visit: nothing is "new" yet; start the clock now.
+      const at = viewer.lastSeenAt ?? Date.now();
+      baseline.current = at;
+      setBaselineAt(at);
+      if (viewer.lastSeenAt === null) void markAllSeen({ visitorId });
     }
-  }, [viewer]);
+  }, [viewer, visitorId, markAllSeen]);
 
   // Leaving the tab counts as having looked.
   useEffect(() => {
     const onHide = () => {
-      if (document.visibilityState === "hidden") void markAllSeen({ ownerKey });
+      if (document.visibilityState === "hidden")
+        if (visitorId) void markAllSeen({ visitorId });
     };
     document.addEventListener("visibilitychange", onHide);
     return () => document.removeEventListener("visibilitychange", onHide);
-  }, [markAllSeen, ownerKey]);
+  }, [markAllSeen, visitorId]);
 
   const newIds = useMemo(() => {
     if (!hackathons || baselineAt === null) return new Set<string>();
@@ -85,34 +95,27 @@ function Radar() {
             live.
           </p>
         </div>
-        {locked && !isOwner && (
-          <span className="rounded-full border border-zinc-700 px-3 py-1 text-xs text-zinc-400">
-            Read-only demo
-          </span>
-        )}
-        {isOwner && (
-          <button
-            disabled={scanning}
-            onClick={async () => {
-              setScanning(true);
-              setScanNote(null);
-              try {
-                const r = await scanNow({ ownerKey });
-                if (!r.started) setScanNote(r.reason ?? "Scan skipped");
-              } catch (e) {
-                setScanNote(e instanceof Error ? e.message : "Scan failed");
-              } finally {
-                setScanning(false);
-              }
-            }}
-            className="flex items-center gap-2 rounded-xl border border-zinc-700 bg-zinc-900 px-4 py-2 text-sm font-medium transition hover:border-emerald-500/60 disabled:opacity-60"
-          >
-            <span
-              className={`h-2 w-2 rounded-full bg-emerald-400 ${scanning ? "ping-soft" : ""}`}
-            />
-            {scanning ? "Scanning…" : "Scan now"}
-          </button>
-        )}
+        <button
+          disabled={scanning}
+          onClick={async () => {
+            setScanning(true);
+            setScanNote(null);
+            try {
+              const r = await scanNow({});
+              if (!r.started) setScanNote(r.reason ?? "Scan skipped");
+            } catch (e) {
+              setScanNote(e instanceof Error ? e.message : "Scan failed");
+            } finally {
+              setScanning(false);
+            }
+          }}
+          className="flex items-center gap-2 rounded-xl border border-zinc-700 bg-zinc-900 px-4 py-2 text-sm font-medium transition hover:border-emerald-500/60 disabled:opacity-60"
+        >
+          <span
+            className={`h-2 w-2 rounded-full bg-emerald-400 ${scanning ? "ping-soft" : ""}`}
+          />
+          {scanning ? "Scanning…" : "Scan now"}
+        </button>
       </header>
       {scanNote && (
         <p className="mt-2 text-right text-xs text-zinc-500">{scanNote}</p>
@@ -148,7 +151,7 @@ function Radar() {
               </span>
               <button
                 onClick={async () => {
-                  await markAllSeen({ ownerKey });
+                  if (visitorId) await markAllSeen({ visitorId });
                   baseline.current = Date.now();
                   setBaselineAt(Date.now());
                 }}

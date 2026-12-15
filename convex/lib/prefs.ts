@@ -1,12 +1,15 @@
 import type { QueryCtx } from "../_generated/server";
 import { DEFAULT_PREFERENCES } from "./scoring";
 
-export async function getPrefs(ctx: QueryCtx) {
-  const row = await ctx.db
-    .query("preferences")
-    .withIndex("by_key", (q) => q.eq("key", "owner"))
-    .unique();
-  return row ?? { ...DEFAULT_PREFERENCES, key: "owner" as const };
+/** A visitor's preferences, or the defaults when they haven't changed any. */
+export async function getPrefs(ctx: QueryCtx, visitorId?: string) {
+  const row = visitorId
+    ? await ctx.db
+        .query("preferences")
+        .withIndex("by_key", (q) => q.eq("key", visitorId))
+        .unique()
+    : null;
+  return row ?? { ...DEFAULT_PREFERENCES, key: visitorId ?? "default" };
 }
 
 /** One-line description of a hackathon, used as Supermemory content and query. */

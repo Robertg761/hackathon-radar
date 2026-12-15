@@ -4,13 +4,17 @@ import { useAction, useMutation, useQuery } from "convex/react";
 import { useEffect, useState } from "react";
 import { api } from "@/convex/_generated/api";
 import { timeAgo } from "./hooks";
-import { useOwner } from "./owner";
+import { useVisitorId } from "./visitor";
 
 export function Preferences() {
-  const prefs = useQuery(api.preferences.get);
+  const visitorId = useVisitorId();
+  const prefs = useQuery(
+    api.preferences.get,
+    visitorId ? { visitorId } : "skip",
+  );
   const save = useMutation(api.preferences.update);
-  const { ownerKey, isOwner } = useOwner();
-  const update = (p: Parameters<typeof save>[0]) => save({ ...p, ownerKey });
+  const update = (p: Omit<Parameters<typeof save>[0], "visitorId">) =>
+    visitorId ? save({ ...p, visitorId }) : undefined;
   if (!prefs)
     return (
       <Panel title="Your preferences">
@@ -20,13 +24,9 @@ export function Preferences() {
   return (
     <Panel
       title="Your preferences"
-      hint={
-        isOwner
-          ? "Changes re-rank everything live."
-          : "Read-only demo. These are the owner's settings."
-      }
+      hint="Yours alone, saved in this browser. Changes re-rank everything live."
     >
-      <fieldset disabled={!isOwner} className="grid gap-3 disabled:opacity-60">
+      <div className="grid gap-3">
         <Toggle
           label="Prefer online"
           checked={prefs.preferOnline}
@@ -61,7 +61,7 @@ export function Preferences() {
           format={(v) => `${v}×`}
           onCommit={(v) => update({ prizeWeight: v })}
         />
-      </fieldset>
+      </div>
       <p className="text-xs text-zinc-500">
         Eligibility is checked for {prefs.country}.
       </p>
@@ -71,19 +71,21 @@ export function Preferences() {
 
 export function Learned({ refreshKey }: { refreshKey: number }) {
   const learned = useAction(api.memory.learned);
+  const visitorId = useVisitorId();
   const [state, setState] = useState<{
     ready: boolean;
     lines: string[];
   } | null>(null);
   useEffect(() => {
+    if (!visitorId) return;
     let live = true;
-    learned({})
+    learned({ visitorId })
       .then((r) => live && setState(r))
       .catch(() => live && setState({ ready: false, lines: [] }));
     return () => {
       live = false;
     };
-  }, [learned, refreshKey]);
+  }, [learned, refreshKey, visitorId]);
   return (
     <Panel
       title="What Radar has learned"

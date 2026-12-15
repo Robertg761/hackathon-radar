@@ -1,6 +1,6 @@
 import { httpRouter } from "convex/server";
 import { httpAction } from "./_generated/server";
-import { api } from "./_generated/api";
+import { api, internal } from "./_generated/api";
 
 const http = httpRouter();
 
@@ -11,12 +11,13 @@ http.route({
   method: "GET",
   handler: httpAction(async (ctx) => {
     const status = await ctx.runQuery(api.scrapeState.status, {});
-    const matches = await ctx.runQuery(api.hackathons.list, { view: "matches" });
+    const matches = await ctx.runQuery(internal.hackathons.baselineTop, {});
     const body = {
       firecrawlReady: status.firecrawlReady,
       supermemoryReady: status.supermemoryReady,
       creditsUsed: status.creditsUsed,
       creditBudget: status.creditBudget,
+      // Baseline ranking with default preferences (no visitor data).
       matches: matches.length,
       enriched: matches.filter((h) => h.enrichedAt).length,
       top: matches.slice(0, 5).map((h) => ({

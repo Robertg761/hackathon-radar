@@ -1,12 +1,14 @@
 "use node";
 // Supermemory partner integration: the only file that talks to Supermemory.
-// Stores why the owner liked, dismissed or entered a hackathon, and searches
+// Stores why each visitor liked, dismissed or entered a hackathon, and searches
 // those memories to give new listings a learned "taste" boost.
 
 import { Supermemory } from "supermemory";
 
-/** All of the owner's memories live in one namespace. */
-export const NAMESPACE = "hackathon-radar-owner";
+/** Each visitor gets their own memory space, keyed by their anonymous id. */
+export function namespaceFor(visitorId: string) {
+  return `hackathon-radar-${visitorId}`;
+}
 
 export type MemoryKind = "like" | "dismiss" | "entered";
 
@@ -26,9 +28,10 @@ export function supermemoryConfigured() {
 }
 
 const SUPPORTING_CONTEXT =
-  "These are a developer's reactions to hackathon listings. Learn which kinds of hackathons they like, enter, or dismiss and why: themes, prize size, platform requirements, online vs in person, eligibility, timing.";
+  "These are one developer's reactions to hackathon listings. Learn which kinds of hackathons they like, enter, or dismiss and why: themes, prize size, platform requirements, online vs in person, eligibility, timing.";
 
 export async function rememberReaction(input: {
+  visitorId: string;
   actionId: string;
   kind: MemoryKind;
   hackathonName: string;
@@ -48,7 +51,7 @@ export async function rememberReaction(input: {
   ]
     .filter(Boolean)
     .join("\n");
-  const res = await getClient().add(NAMESPACE, {
+  const res = await getClient().add(namespaceFor(input.visitorId), {
     content,
     id: `action-${input.actionId}`,
     supportingContext: SUPPORTING_CONTEXT,
@@ -59,14 +62,14 @@ export async function rememberReaction(input: {
 }
 
 /**
- * Score how close a hackathon is to what the owner liked vs dismissed.
+ * Score how close a hackathon is to what this visitor liked vs dismissed.
  * Returns a boost in [-20, 20] and a short reason, or null with no signal.
  */
-export async function tasteFor(description: string): Promise<{
+export async function tasteFor(visitorId: string, description: string): Promise<{
   boost: number;
   reason: string;
 } | null> {
-  const { results } = await getClient().search(NAMESPACE, {
+  const { results } = await getClient().search(namespaceFor(visitorId), {
     query: description,
     searchMode: "hybrid",
     limit: 6,
@@ -96,8 +99,8 @@ export async function tasteFor(description: string): Promise<{
 }
 
 /** Plain-language summary of what Supermemory has learned, for the UI. */
-export async function learnedProfile(): Promise<string[]> {
-  const { profile } = await getClient().profile(NAMESPACE);
+export async function learnedProfile(visitorId: string): Promise<string[]> {
+  const { profile } = await getClient().profile(namespaceFor(visitorId));
   return [...profile.static, ...profile.dynamic]
     .map((m) => m.memory)
     .filter(Boolean)

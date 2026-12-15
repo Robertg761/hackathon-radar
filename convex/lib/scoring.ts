@@ -1,4 +1,4 @@
-// Pure scoring: rank a hackathon against the owner's preferences and explain why.
+// Pure scoring: rank a hackathon against a visitor's preferences and explain why.
 // Every point added or removed comes with a human-readable reason for the UI.
 
 import type { Format, TriState } from "./normalize";
@@ -61,7 +61,7 @@ export function scoreHackathon(
     else if (h.format === "in_person") add(-40, "In person only");
   }
 
-  // Eligibility from the owner's country.
+  // Eligibility from the visitor's country.
   if (h.canadaEligible === "yes") add(15, `Open to ${prefs.country}`);
   else if (h.canadaEligible === "no") add(-100, `Not open to ${prefs.country}`);
   else add(-5, "Eligibility not confirmed yet");
