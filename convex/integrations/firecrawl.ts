@@ -1,0 +1,42 @@
+// Firecrawl partner integration: the only file that talks to Firecrawl.
+// Used from Node actions in ../scrape.ts.
+
+import Firecrawl from "@mendable/firecrawl-js";
+
+/** Credits Firecrawl bills per page: 1 base + 4 for LLM JSON extraction. */
+export const CREDITS_PER_JSON_SCRAPE = 5;
+
+let client: Firecrawl | null = null;
+
+function getClient(): Firecrawl {
+  const apiKey = process.env.FIRECRAWL_API_KEY;
+  if (!apiKey) {
+    throw new Error("FIRECRAWL_API_KEY is not set in the Convex environment");
+  }
+  client ??= new Firecrawl({ apiKey });
+  return client;
+}
+
+export function firecrawlConfigured() {
+  return Boolean(process.env.FIRECRAWL_API_KEY);
+}
+
+/**
+ * Scrape one page and have Firecrawl extract structured JSON with the given
+ * schema. Returns the JSON plus a hash-able snapshot of the page markdown.
+ */
+export async function scrapeJson(
+  url: string,
+  opts: { schema: Record<string, unknown>; prompt: string; waitFor?: number },
+): Promise<{ json: unknown; markdown: string }> {
+  const doc = await getClient().scrape(url, {
+    formats: ["markdown", { type: "json", schema: opts.schema, prompt: opts.prompt }],
+    onlyMainContent: true,
+    waitFor: opts.waitFor,
+    blockAds: true,
+    // Reuse Firecrawl's own cached copy if it is under an hour old.
+    maxAge: 60 * 60 * 1000,
+    timeout: 60_000,
+  });
+  return { json: doc.json ?? null, markdown: doc.markdown ?? "" };
+}
