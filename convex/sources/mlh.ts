@@ -27,6 +27,8 @@ export const mlh: SourceDefinition = {
       url: `https://www.mlh.com/seasons/${season}/events`,
       // MLH events are mostly in person and change slowly; refresh every 3 days.
       everyHours: 72,
+      // The season page is long and slow to render.
+      timeout: 150_000,
     },
   ],
   prompt: `Extract every upcoming hackathon on this Major League Hacking season page (the season runs August ${season - 1} to July ${season}). Convert dates to ISO 8601 (YYYY-MM-DD) with the correct year. Use the event's own website link as url, without tracking parameters. format is "In-Person", "Digital" or "Hybrid" as shown.`,

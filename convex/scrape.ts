@@ -71,6 +71,7 @@ async function scrapeListing(ctx: ActionCtx, sourceId: string, url: string) {
       schema: source.schema,
       prompt: source.prompt,
       waitFor: page.waitFor,
+      timeout: page.timeout,
     });
     await ctx.runMutation(internal.scrapeState.spendCredits, {
       credits: CREDITS_PER_JSON_SCRAPE,
@@ -96,6 +97,9 @@ async function scrapeListing(ctx: ActionCtx, sourceId: string, url: string) {
     });
   } catch (e) {
     await reportError(e, { area: "scrape", source: sourceId, url });
+    // Back off until the page's next interval instead of retrying every tick,
+    // so one slow site can't block the others.
+    await ctx.runMutation(internal.scrapeState.recordAttempt, { source: sourceId, url });
     await ctx.runMutation(internal.scrapeState.finishRun, {
       id: runId,
       status: "error",

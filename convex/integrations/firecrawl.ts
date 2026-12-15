@@ -28,7 +28,7 @@ export function firecrawlConfigured() {
  */
 export async function scrapeJson(
   url: string,
-  opts: { schema: Record<string, unknown>; prompt: string; waitFor?: number },
+  opts: { schema: Record<string, unknown>; prompt: string; waitFor?: number; timeout?: number },
 ): Promise<{ json: unknown; markdown: string }> {
   const doc = await getClient().scrape(url, {
     formats: ["markdown", { type: "json", schema: opts.schema, prompt: opts.prompt }],
@@ -37,7 +37,7 @@ export async function scrapeJson(
     blockAds: true,
     // Reuse Firecrawl's own cached copy if it is under an hour old.
     maxAge: 60 * 60 * 1000,
-    timeout: 60_000,
+    timeout: opts.timeout ?? 60_000,
   });
   return { json: doc.json ?? null, markdown: doc.markdown ?? "" };
 }

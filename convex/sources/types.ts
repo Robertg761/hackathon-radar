@@ -34,6 +34,8 @@ export type ListingPage = {
   everyHours: number;
   /** Milliseconds to wait for client-side rendering before capture. */
   waitFor?: number;
+  /** Firecrawl timeout in ms for slow, heavy pages (default 60s). */
+  timeout?: number;
 };
 
 export type SourceDefinition = {

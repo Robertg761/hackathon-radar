@@ -91,6 +91,19 @@ export const recordPage = internalMutation({
   },
 });
 
+/** Record a failed scrape so the page waits for its normal interval. */
+export const recordAttempt = internalMutation({
+  args: { source: v.string(), url: v.string() },
+  handler: async (ctx, { source, url }) => {
+    const row = await ctx.db
+      .query("scrapePages")
+      .withIndex("by_url", (q) => q.eq("url", url))
+      .unique();
+    if (row) await ctx.db.patch(row._id, { lastScrapedAt: Date.now() });
+    else await ctx.db.insert("scrapePages", { url, source, lastScrapedAt: Date.now() });
+  },
+});
+
 export const startRun = internalMutation({
   args: { source: v.string(), kind: v.union(v.literal("listing"), v.literal("enrich")) },
   handler: async (ctx, args) =>
