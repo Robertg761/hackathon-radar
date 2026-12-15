@@ -255,7 +255,12 @@ export const applyEnrichment = internalMutation({
   handler: async (ctx, { id, fields }) => {
     const h = await ctx.db.get(id);
     if (!h) return;
-    const { name: _n, url: _u, themes, ...rest } = fields;
+    // Keep the listing's name and URL; a detail page only adds facts.
+    const rest = { ...fields };
+    delete rest.name;
+    delete rest.url;
+    const themes = rest.themes;
+    delete rest.themes;
     const merged = {
       ...h,
       ...rest,

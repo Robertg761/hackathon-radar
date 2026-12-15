@@ -6,12 +6,16 @@ import { getPrefs } from "./lib/prefs";
 export const get = query({
   args: {},
   handler: async (ctx) => {
-    const { key: _k, ...prefs } = await getPrefs(ctx);
-    if ("_id" in prefs) {
-      const { _id, _creationTime, ...rest } = prefs;
-      return rest;
-    }
-    return prefs;
+    const p = await getPrefs(ctx);
+    return {
+      country: p.country,
+      preferOnline: p.preferOnline,
+      avoidPlatformLockIn: p.avoidPlatformLockIn,
+      requireFreeStack: p.requireFreeStack,
+      minBuildDays: p.minBuildDays,
+      prizeWeight: p.prizeWeight,
+      hideDismissed: p.hideDismissed,
+    };
   },
 });
 
@@ -37,8 +41,7 @@ export const update = mutation({
     if ("_id" in current) {
       await ctx.db.patch(current._id, clean);
     } else {
-      const { key: _k, ...defaults } = current;
-      await ctx.db.insert("preferences", { ...defaults, ...clean, key: "owner" });
+      await ctx.db.insert("preferences", { ...current, ...clean, key: "owner" });
     }
     await ctx.scheduler.runAfter(0, internal.hackathons.rescoreAll, {});
   },
