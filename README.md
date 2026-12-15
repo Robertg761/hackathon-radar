@@ -13,6 +13,7 @@ Built for [Build Break](https://buildbreak.sh) by a self-taught developer.
 - **Scores and explains.** It ranks by fit: open-ended (no sponsor-platform lock-in), a free stack, online, eligible from Canada, bigger prizes, and enough runway before the deadline. Every point comes with a reason you can expand on the card.
 - **Updates live.** Convex cron jobs run the scrapes, and the UI uses Convex live queries, so new matches appear without a refresh and are flagged as **new since you last looked**.
 - **Learns your taste.** Every like, dismissal (with an optional reason), and "entered" mark is stored in [Supermemory](https://supermemory.ai). Similar memories boost or lower the score of new listings, and a panel shows what it has learned.
+- **Personal for every visitor, no login.** Each browser gets an anonymous id. Your likes, dismissals, entered list, preferences, rankings and "new" marker are yours alone, and you get your own Supermemory space, so the radar learns your taste rather than everyone's. Scraped listings are shared.
 - **Reports errors.** Sentry captures browser and server errors in the Next.js app, plus Firecrawl and Supermemory failures inside Convex actions, tagged by area.
 - **Per-listing actions.** Like, dismiss with a reason, mark entered, open the source, and a live countdown to the deadline.
 
@@ -63,8 +64,6 @@ npm run typecheck
 3. In the Convex dashboard for the production deployment, set `FIRECRAWL_API_KEY` and `SUPERMEMORY_API_KEY`.
 
 Every push to `main` then deploys both the Convex backend and the site.
-
-To make the public site read-only for visitors, set `OWNER_KEY` on the Convex deployment (`npx convex env set OWNER_KEY <any long random string>`), then open the site once as `https://<site>/?key=<that string>`. The browser remembers it. Everyone else can browse, but can't like, dismiss, change preferences or start scans.
 
 Optional: set `NEXT_PUBLIC_SENTRY_DSN`, `SENTRY_ORG`, `SENTRY_PROJECT` and `SENTRY_AUTH_TOKEN` in Vercel for Sentry with source maps. A read-only health check is served at `https://<deployment>.convex.site/status`.
 
