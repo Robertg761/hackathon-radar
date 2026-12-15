@@ -3,23 +3,24 @@
 - **Project:** Hackathon Radar
 - **Event:** Build Break
 - **What it does:** Finds hackathons that fit you, scores and explains each one, and shows new matches live.
-- **Live app:** not deployed
+- **Live app:** https://hackathon-radar-six.vercel.app
 - **Repo:** https://github.com/Robertg761/hackathon-radar
 - **Frontend:** Vercel
-- **Convex deployment:** not deployed
+- **Convex deployment:** https://determined-bird-271.convex.cloud
 - **Components:** none
-- **Partner stack:** convex, firecrawl, supermemory
-- **Convex features:** schema, tables, indexes, queries, mutations, actions, crons, scheduled functions, realtime queries
+- **Partner stack:** convex, firecrawl, supermemory, sentry
+- **Convex features:** schema, tables, indexes, queries, mutations, actions, HTTP actions, crons, scheduled functions, realtime queries
 - **Auth:** none
 - **AI models:** none
 - **Started:** 2026-12-15T04:09:52Z
-- **Last updated:** 2026-12-15T04:21:21Z
+- **Last updated:** 2026-12-15T04:37:27Z
 
 ## Partner evidence
 
 - **Convex:** schema, live queries, mutations, Node actions, crons and scheduled functions run the whole backend (`convex/schema.ts`, `convex/hackathons.ts`, `convex/scrape.ts`, `convex/crons.ts`, `app/page.tsx`)
 - **Firecrawl:** scrapes Devpost listing pages and hackathon rules pages with JSON-schema extraction (`convex/integrations/firecrawl.ts`, `convex/scrape.ts`, `convex/sources/devpost.ts`, `convex/sources/detail.ts`)
 - **Supermemory:** stores each like, dismissal and entry with its reason, searches those memories to adjust scores, and reads the learned profile (`convex/integrations/supermemory.ts`, `convex/memory.ts`)
+- **Sentry:** captures browser, server and edge errors in the Next.js app, and Firecrawl and Supermemory failures inside Convex actions (`instrumentation-client.ts`, `instrumentation.ts`, `sentry.server.config.ts`, `next.config.ts`, `app/global-error.tsx`, `convex/integrations/sentry.ts`)
 
 ## Log
 
@@ -43,3 +44,10 @@ you last looked" banner. A sidebar holds live preference controls, a Supermemory
 learned-taste panel and the scraper log with credit use. Added a Vercel build config
 that deploys Convex on each push (`app/page.tsx`, `app/components/`, `vercel.json`).
 Not deployed yet, so the scrapers have not run against a live deployment.
+
+### 2026-12-15 - a6d651c
+Went live on Vercel, with each push deploying the Convex backend through
+`npx convex deploy`. Added Sentry to the Next.js app and to the Convex scraper and
+memory actions. Added a read-only `/status` HTTP action. The first production
+scrape pulled 9 Devpost listings through Firecrawl and enriched the top two from
+their rules pages (`convex/http.ts`, `convex/integrations/sentry.ts`, `next.config.ts`).
