@@ -4,6 +4,8 @@ Hackathon Radar finds hackathons that fit you and shows new matches live. It scr
 
 Built for [Build Break](https://buildbreak.sh) by a self-taught developer.
 
+**Live app:** https://hackathon-radar-six.vercel.app
+
 ## What it does
 
 - **Scrapes listings** from Devpost with [Firecrawl](https://firecrawl.dev). Firecrawl's JSON extraction turns each listing card into structured data. The best candidates then get a second read of their rules page for eligibility, platform lock-in, stack cost, and team rules. More sources (MLH, Luma, and others) plug in as one file each.
@@ -11,6 +13,7 @@ Built for [Build Break](https://buildbreak.sh) by a self-taught developer.
 - **Scores and explains.** It ranks by fit: open-ended (no sponsor-platform lock-in), a free stack, online, eligible from Canada, bigger prizes, and enough runway before the deadline. Every point comes with a reason you can expand on the card.
 - **Updates live.** Convex cron jobs run the scrapes, and the UI uses Convex live queries, so new matches appear without a refresh and are flagged as **new since you last looked**.
 - **Learns your taste.** Every like, dismissal (with an optional reason), and "entered" mark is stored in [Supermemory](https://supermemory.ai). Similar memories boost or lower the score of new listings, and a panel shows what it has learned.
+- **Reports errors.** Sentry captures browser and server errors in the Next.js app, plus Firecrawl and Supermemory failures inside Convex actions, tagged by area.
 - **Per-listing actions.** Like, dismiss with a reason, mark entered, open the source, and a live countdown to the deadline.
 
 ## Stack
@@ -20,6 +23,7 @@ Built for [Build Break](https://buildbreak.sh) by a self-taught developer.
 | [Convex](https://convex.dev) | Database, live queries, crons, actions | `convex/` |
 | [Firecrawl](https://firecrawl.dev) | Scraping and structured extraction | `convex/integrations/firecrawl.ts`, `convex/scrape.ts`, `convex/sources/` |
 | [Supermemory](https://supermemory.ai) | Taste memory and learned profile | `convex/integrations/supermemory.ts`, `convex/memory.ts` |
+| [Sentry](https://sentry.io) | Error tracking in the browser, on the server, and in Convex scraper and memory actions | `instrumentation-client.ts`, `instrumentation.ts`, `sentry.*.config.ts`, `next.config.ts`, `convex/integrations/sentry.ts` |
 | Next.js + Tailwind | UI | `app/` |
 | Vercel | Hosting | `vercel.json` |
 
@@ -59,6 +63,8 @@ npm run typecheck
 3. In the Convex dashboard for the production deployment, set `FIRECRAWL_API_KEY` and `SUPERMEMORY_API_KEY`.
 
 Every push to `main` then deploys both the Convex backend and the site.
+
+Optional: set `NEXT_PUBLIC_SENTRY_DSN`, `SENTRY_ORG`, `SENTRY_PROJECT` and `SENTRY_AUTH_TOKEN` in Vercel for Sentry with source maps. A read-only health check is served at `https://<deployment>.convex.site/status`.
 
 ## Adding a source
 

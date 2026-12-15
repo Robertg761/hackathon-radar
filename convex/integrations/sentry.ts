@@ -1,3 +1,4 @@
+"use node";
 // Sentry partner integration for the Convex backend. Scraper and memory
 // failures happen in Convex actions, not in the browser, so they are
 // reported from here. Used only from "use node" actions.

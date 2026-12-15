@@ -1,3 +1,4 @@
+"use node";
 // Supermemory partner integration: the only file that talks to Supermemory.
 // Stores why the owner liked, dismissed or entered a hackathon, and searches
 // those memories to give new listings a learned "taste" boost.

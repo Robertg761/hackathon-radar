@@ -1,3 +1,4 @@
+"use node";
 // Firecrawl partner integration: the only file that talks to Firecrawl.
 // Used from Node actions in ../scrape.ts.
 
