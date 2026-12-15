@@ -64,6 +64,8 @@ npm run typecheck
 
 Every push to `main` then deploys both the Convex backend and the site.
 
+To make the public site read-only for visitors, set `OWNER_KEY` on the Convex deployment (`npx convex env set OWNER_KEY <any long random string>`), then open the site once as `https://<site>/?key=<that string>`. The browser remembers it. Everyone else can browse, but can't like, dismiss, change preferences or start scans.
+
 Optional: set `NEXT_PUBLIC_SENTRY_DSN`, `SENTRY_ORG`, `SENTRY_PROJECT` and `SENTRY_AUTH_TOKEN` in Vercel for Sentry with source maps. A read-only health check is served at `https://<deployment>.convex.site/status`.
 
 ## Adding a source

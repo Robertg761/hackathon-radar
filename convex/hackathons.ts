@@ -9,6 +9,7 @@ import {
 } from "./_generated/server";
 import { internal } from "./_generated/api";
 import { canadaEligibility, dedupeKey } from "./lib/normalize";
+import { assertOwner, ownerLockEnabled } from "./lib/owner";
 import { getPrefs } from "./lib/prefs";
 import { scoreHackathon } from "./lib/scoring";
 import { rawListing, rawListingPatch } from "./lib/validators";
@@ -61,7 +62,7 @@ export const viewerState = query({
       .query("viewerState")
       .withIndex("by_key", (q) => q.eq("key", "owner"))
       .unique();
-    return { lastSeenAt: row?.lastSeenAt ?? 0 };
+    return { lastSeenAt: row?.lastSeenAt ?? 0, locked: ownerLockEnabled() };
   },
 });
 
@@ -77,8 +78,10 @@ export const act = mutation({
       v.literal("clear"),
     ),
     reason: v.optional(v.string()),
+    ownerKey: v.optional(v.string()),
   },
-  handler: async (ctx, { id, kind, reason }) => {
+  handler: async (ctx, { id, kind, reason, ownerKey }) => {
+    assertOwner(ownerKey);
     const h = await ctx.db.get(id);
     if (!h) throw new Error("Hackathon not found");
     const trimmed = reason?.trim().slice(0, 300) || undefined;
@@ -107,8 +110,10 @@ export const act = mutation({
 });
 
 export const markAllSeen = mutation({
-  args: {},
-  handler: async (ctx) => {
+  args: { ownerKey: v.optional(v.string()) },
+  handler: async (ctx, { ownerKey }) => {
+    // Visitors' visits shouldn't reset the owner's "new" markers.
+    if (ownerLockEnabled() && ownerKey !== process.env.OWNER_KEY) return;
     const row = await ctx.db
       .query("viewerState")
       .withIndex("by_key", (q) => q.eq("key", "owner"))
@@ -355,4 +360,11 @@ export const setActionMemory = internalMutation({
   handler: async (ctx, { actionId, ...rest }) => {
     await ctx.db.patch(actionId, rest);
   },
+});
+
+/** Lets the UI check a saved owner key without exposing the real one. */
+export const checkOwner = query({
+  args: { ownerKey: v.optional(v.string()) },
+  handler: async (_ctx, { ownerKey }) =>
+    !ownerLockEnabled() || ownerKey === process.env.OWNER_KEY,
 });

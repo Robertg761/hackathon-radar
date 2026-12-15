@@ -4,62 +4,101 @@ import { useAction, useMutation, useQuery } from "convex/react";
 import { useEffect, useState } from "react";
 import { api } from "@/convex/_generated/api";
 import { timeAgo } from "./hooks";
+import { useOwner } from "./owner";
 
 export function Preferences() {
   const prefs = useQuery(api.preferences.get);
-  const update = useMutation(api.preferences.update);
-  if (!prefs) return <Panel title="Your preferences"><Skeleton /></Panel>;
+  const save = useMutation(api.preferences.update);
+  const { ownerKey, isOwner } = useOwner();
+  const update = (p: Parameters<typeof save>[0]) => save({ ...p, ownerKey });
+  if (!prefs)
+    return (
+      <Panel title="Your preferences">
+        <Skeleton />
+      </Panel>
+    );
   return (
-    <Panel title="Your preferences" hint="Changes re-rank everything live.">
-      <Toggle label="Prefer online" checked={prefs.preferOnline} onChange={(v) => update({ preferOnline: v })} />
-      <Toggle
-        label="Avoid sponsor-platform lock-in"
-        checked={prefs.avoidPlatformLockIn}
-        onChange={(v) => update({ avoidPlatformLockIn: v })}
-      />
-      <Toggle label="Free-to-use stack" checked={prefs.requireFreeStack} onChange={(v) => update({ requireFreeStack: v })} />
-      <Slider
-        key={`days-${prefs.minBuildDays}`}
-        label="Minimum days to build"
-        value={prefs.minBuildDays}
-        min={1}
-        max={21}
-        format={(v) => `${v} days`}
-        onCommit={(v) => update({ minBuildDays: v })}
-      />
-      <Slider
-        key={`prize-${prefs.prizeWeight}`}
-        label="Prize weight"
-        value={prefs.prizeWeight}
-        min={0}
-        max={2}
-        step={0.25}
-        format={(v) => `${v}×`}
-        onCommit={(v) => update({ prizeWeight: v })}
-      />
-      <p className="text-xs text-zinc-500">Eligibility is checked for {prefs.country}.</p>
+    <Panel
+      title="Your preferences"
+      hint={
+        isOwner
+          ? "Changes re-rank everything live."
+          : "Read-only demo. These are the owner's settings."
+      }
+    >
+      <fieldset disabled={!isOwner} className="grid gap-3 disabled:opacity-60">
+        <Toggle
+          label="Prefer online"
+          checked={prefs.preferOnline}
+          onChange={(v) => update({ preferOnline: v })}
+        />
+        <Toggle
+          label="Avoid sponsor-platform lock-in"
+          checked={prefs.avoidPlatformLockIn}
+          onChange={(v) => update({ avoidPlatformLockIn: v })}
+        />
+        <Toggle
+          label="Free-to-use stack"
+          checked={prefs.requireFreeStack}
+          onChange={(v) => update({ requireFreeStack: v })}
+        />
+        <Slider
+          key={`days-${prefs.minBuildDays}`}
+          label="Minimum days to build"
+          value={prefs.minBuildDays}
+          min={1}
+          max={21}
+          format={(v) => `${v} days`}
+          onCommit={(v) => update({ minBuildDays: v })}
+        />
+        <Slider
+          key={`prize-${prefs.prizeWeight}`}
+          label="Prize weight"
+          value={prefs.prizeWeight}
+          min={0}
+          max={2}
+          step={0.25}
+          format={(v) => `${v}×`}
+          onCommit={(v) => update({ prizeWeight: v })}
+        />
+      </fieldset>
+      <p className="text-xs text-zinc-500">
+        Eligibility is checked for {prefs.country}.
+      </p>
     </Panel>
   );
 }
 
 export function Learned({ refreshKey }: { refreshKey: number }) {
   const learned = useAction(api.memory.learned);
-  const [state, setState] = useState<{ ready: boolean; lines: string[] } | null>(null);
+  const [state, setState] = useState<{
+    ready: boolean;
+    lines: string[];
+  } | null>(null);
   useEffect(() => {
     let live = true;
-    learned({}).then((r) => live && setState(r)).catch(() => live && setState({ ready: false, lines: [] }));
+    learned({})
+      .then((r) => live && setState(r))
+      .catch(() => live && setState({ ready: false, lines: [] }));
     return () => {
       live = false;
     };
   }, [learned, refreshKey]);
   return (
-    <Panel title="What Radar has learned" hint="From your likes, entries and dismissals, via Supermemory.">
+    <Panel
+      title="What Radar has learned"
+      hint="From your likes, entries and dismissals, via Supermemory."
+    >
       {!state ? (
         <Skeleton />
       ) : !state.ready ? (
-        <p className="text-xs text-zinc-500">Supermemory isn&apos;t connected yet.</p>
+        <p className="text-xs text-zinc-500">
+          Supermemory isn&apos;t connected yet.
+        </p>
       ) : state.lines.length === 0 ? (
-        <p className="text-xs text-zinc-500">Like or dismiss a few hackathons and your taste shows up here.</p>
+        <p className="text-xs text-zinc-500">
+          Like or dismiss a few hackathons and your taste shows up here.
+        </p>
       ) : (
         <ul className="grid gap-2 text-sm text-zinc-300">
           {state.lines.map((l) => (
@@ -76,9 +115,17 @@ export function Learned({ refreshKey }: { refreshKey: number }) {
 
 export function ScrapeLog({ now }: { now: number }) {
   const status = useQuery(api.scrapeState.status);
-  if (!status) return <Panel title="Scraper"><Skeleton /></Panel>;
+  if (!status)
+    return (
+      <Panel title="Scraper">
+        <Skeleton />
+      </Panel>
+    );
   return (
-    <Panel title="Scraper" hint={`Sources: ${status.sources.map((s) => s.label).join(", ")}`}>
+    <Panel
+      title="Scraper"
+      hint={`Sources: ${status.sources.map((s) => s.label).join(", ")}`}
+    >
       <div>
         <div className="mb-1 flex justify-between text-xs text-zinc-400">
           <span>Firecrawl credits this month</span>
@@ -89,18 +136,32 @@ export function ScrapeLog({ now }: { now: number }) {
         <div className="h-1.5 overflow-hidden rounded-full bg-zinc-800">
           <div
             className="h-full rounded-full bg-emerald-400"
-            style={{ width: `${Math.min(100, (100 * status.creditsUsed) / status.creditBudget)}%` }}
+            style={{
+              width: `${Math.min(100, (100 * status.creditsUsed) / status.creditBudget)}%`,
+            }}
           />
         </div>
       </div>
-      {!status.firecrawlReady && <p className="text-xs text-amber-300">FIRECRAWL_API_KEY is not set on the Convex deployment.</p>}
+      {!status.firecrawlReady && (
+        <p className="text-xs text-amber-300">
+          FIRECRAWL_API_KEY is not set on the Convex deployment.
+        </p>
+      )}
       <ul className="grid gap-1.5 text-xs">
-        {status.runs.length === 0 && <li className="text-zinc-500">No scans yet.</li>}
+        {status.runs.length === 0 && (
+          <li className="text-zinc-500">No scans yet.</li>
+        )}
         {status.runs.map((r) => (
           <li key={r._id} className="flex items-center gap-2">
             <span
               className={`h-1.5 w-1.5 rounded-full ${
-                r.status === "ok" ? "bg-emerald-400" : r.status === "running" ? "bg-sky-400" : r.status === "error" ? "bg-rose-400" : "bg-zinc-500"
+                r.status === "ok"
+                  ? "bg-emerald-400"
+                  : r.status === "running"
+                    ? "bg-sky-400"
+                    : r.status === "error"
+                      ? "bg-rose-400"
+                      : "bg-zinc-500"
               }`}
             />
             <span className="text-zinc-300">
@@ -110,10 +171,12 @@ export function ScrapeLog({ now }: { now: number }) {
               {r.kind === "listing" && r.status === "ok"
                 ? `${r.found} found, ${r.inserted} new`
                 : r.status !== "ok"
-                  ? r.note ?? r.status
+                  ? (r.note ?? r.status)
                   : ""}
             </span>
-            <span className="ml-auto shrink-0 text-zinc-600">{timeAgo(r.startedAt, now)}</span>
+            <span className="ml-auto shrink-0 text-zinc-600">
+              {timeAgo(r.startedAt, now)}
+            </span>
           </li>
         ))}
       </ul>
@@ -121,7 +184,15 @@ export function ScrapeLog({ now }: { now: number }) {
   );
 }
 
-function Panel({ title, hint, children }: { title: string; hint?: string; children: React.ReactNode }) {
+function Panel({
+  title,
+  hint,
+  children,
+}: {
+  title: string;
+  hint?: string;
+  children: React.ReactNode;
+}) {
   return (
     <section className="rounded-2xl border border-zinc-800 bg-zinc-900/50 p-5">
       <h2 className="text-sm font-semibold text-zinc-100">{title}</h2>
@@ -131,7 +202,15 @@ function Panel({ title, hint, children }: { title: string; hint?: string; childr
   );
 }
 
-function Toggle({ label, checked, onChange }: { label: string; checked: boolean; onChange: (v: boolean) => void }) {
+function Toggle({
+  label,
+  checked,
+  onChange,
+}: {
+  label: string;
+  checked: boolean;
+  onChange: (v: boolean) => void;
+}) {
   return (
     <label className="flex cursor-pointer items-center justify-between gap-3 text-sm text-zinc-300">
       {label}
@@ -141,7 +220,9 @@ function Toggle({ label, checked, onChange }: { label: string; checked: boolean;
         onClick={() => onChange(!checked)}
         className={`relative h-5 w-9 rounded-full transition ${checked ? "bg-emerald-500" : "bg-zinc-700"}`}
       >
-        <span className={`absolute top-0.5 h-4 w-4 rounded-full bg-white transition-all ${checked ? "left-[18px]" : "left-0.5"}`} />
+        <span
+          className={`absolute top-0.5 h-4 w-4 rounded-full bg-white transition-all ${checked ? "left-[18px]" : "left-0.5"}`}
+        />
       </button>
     </label>
   );

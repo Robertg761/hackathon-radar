@@ -12,6 +12,7 @@ import {
 } from "./integrations/firecrawl";
 import { reportError } from "./integrations/sentry";
 import { hashString } from "./lib/normalize";
+import { assertOwner } from "./lib/owner";
 import { DETAIL_PROMPT, DETAIL_SCHEMA, parseDetail } from "./sources/detail";
 import { getSource } from "./sources";
 
@@ -164,8 +165,9 @@ export const tick = internalAction({
 
 /** "Scan now" button. Rate limited so a public page can't drain credits. */
 export const scanNow = action({
-  args: {},
-  handler: async (ctx) => {
+  args: { ownerKey: v.optional(v.string()) },
+  handler: async (ctx, { ownerKey }) => {
+    assertOwner(ownerKey);
     const last = await ctx.runQuery(internal.scrapeState.lastManualScan, {});
     if (Date.now() - last < MANUAL_SCAN_COOLDOWN_MS) {
       return { started: false, reason: "A scan ran in the last 10 minutes." };

@@ -5,6 +5,7 @@ import { useState } from "react";
 import { api } from "@/convex/_generated/api";
 import type { Doc } from "@/convex/_generated/dataModel";
 import { countdown, shortDate } from "./hooks";
+import { useOwner } from "./owner";
 
 const QUICK_REASONS = [
   "Locked to a sponsor platform",
@@ -32,7 +33,13 @@ export function HackathonCard({
   now: number;
   index: number;
 }) {
-  const act = useMutation(api.hackathons.act);
+  const mutate = useMutation(api.hackathons.act);
+  const { ownerKey, isOwner } = useOwner();
+  const act = (a: {
+    id: Doc<"hackathons">["_id"];
+    kind: "like" | "dismiss" | "entered" | "clear";
+    reason?: string;
+  }) => mutate({ ...a, ownerKey });
   const [dismissing, setDismissing] = useState(false);
   const [reason, setReason] = useState("");
   const [showWhy, setShowWhy] = useState(false);
@@ -40,12 +47,18 @@ export function HackathonCard({
 
   const badges: { label: string; tone: "good" | "bad" | "muted" }[] = [];
   if (h.format === "online") badges.push({ label: "Online", tone: "good" });
-  else if (h.format === "hybrid") badges.push({ label: "Hybrid", tone: "muted" });
-  else if (h.format === "in_person") badges.push({ label: h.location ?? "In person", tone: "bad" });
-  if (h.canadaEligible === "yes") badges.push({ label: "Open to Canada", tone: "good" });
-  if (h.canadaEligible === "no") badges.push({ label: "Not open to Canada", tone: "bad" });
-  if (h.requiredPlatform) badges.push({ label: `Requires ${h.requiredPlatform}`, tone: "bad" });
-  else if (h.openEnded === "yes") badges.push({ label: "Open-ended", tone: "good" });
+  else if (h.format === "hybrid")
+    badges.push({ label: "Hybrid", tone: "muted" });
+  else if (h.format === "in_person")
+    badges.push({ label: h.location ?? "In person", tone: "bad" });
+  if (h.canadaEligible === "yes")
+    badges.push({ label: "Open to Canada", tone: "good" });
+  if (h.canadaEligible === "no")
+    badges.push({ label: "Not open to Canada", tone: "bad" });
+  if (h.requiredPlatform)
+    badges.push({ label: `Requires ${h.requiredPlatform}`, tone: "bad" });
+  else if (h.openEnded === "yes")
+    badges.push({ label: "Open-ended", tone: "good" });
   if (h.teamRules) badges.push({ label: h.teamRules, tone: "muted" });
 
   const sites = [...new Set(h.sources.map((s) => s.site))];
@@ -53,7 +66,9 @@ export function HackathonCard({
   return (
     <article
       className={`card-in group relative flex flex-col rounded-2xl border bg-zinc-900/60 p-5 backdrop-blur transition hover:border-zinc-600 ${
-        isNew ? "border-emerald-500/50 shadow-[0_0_0_1px_rgba(52,211,153,0.15),0_10px_40px_-10px_rgba(52,211,153,0.25)]" : "border-zinc-800"
+        isNew
+          ? "border-emerald-500/50 shadow-[0_0_0_1px_rgba(52,211,153,0.15),0_10px_40px_-10px_rgba(52,211,153,0.25)]"
+          : "border-zinc-800"
       }`}
       style={{ animationDelay: `${Math.min(index, 12) * 30}ms` }}
     >
@@ -72,7 +87,10 @@ export function HackathonCard({
               </span>
             )}
           </div>
-          <h3 className="mt-1 truncate text-base font-semibold text-zinc-50" title={h.name}>
+          <h3
+            className="mt-1 truncate text-base font-semibold text-zinc-50"
+            title={h.name}
+          >
             {h.name}
           </h3>
           <p className="truncate text-xs text-zinc-400">
@@ -89,7 +107,9 @@ export function HackathonCard({
         </div>
       </div>
 
-      {h.tagline && <p className="mt-3 line-clamp-2 text-sm text-zinc-300">{h.tagline}</p>}
+      {h.tagline && (
+        <p className="mt-3 line-clamp-2 text-sm text-zinc-300">{h.tagline}</p>
+      )}
 
       <div className="mt-3 flex flex-wrap gap-1.5">
         {badges.map((b) => (
@@ -107,7 +127,10 @@ export function HackathonCard({
           </span>
         ))}
         {h.themes.slice(0, 3).map((t) => (
-          <span key={t} className="rounded-md bg-zinc-800 px-2 py-0.5 text-[11px] text-zinc-400">
+          <span
+            key={t}
+            className="rounded-md bg-zinc-800 px-2 py-0.5 text-[11px] text-zinc-400"
+          >
             {t}
           </span>
         ))}
@@ -124,43 +147,67 @@ export function HackathonCard({
           {h.scoreReasons.map((r) => (
             <li key={r.label} className="flex justify-between gap-3">
               <span className="text-zinc-300">{r.label}</span>
-              <span className={`font-mono ${r.points >= 0 ? "text-emerald-300" : "text-rose-300"}`}>
+              <span
+                className={`font-mono ${r.points >= 0 ? "text-emerald-300" : "text-rose-300"}`}
+              >
                 {r.points > 0 ? "+" : ""}
                 {r.points}
               </span>
             </li>
           ))}
           {!h.enrichedAt && (
-            <li className="text-zinc-500">Rules page not read yet; eligibility may change.</li>
+            <li className="text-zinc-500">
+              Rules page not read yet; eligibility may change.
+            </li>
           )}
         </ul>
       )}
 
       <div className="mt-auto flex items-center gap-2 pt-4">
-        <span className={`mr-auto font-mono text-xs ${toneClass[cd.tone]}`}>{cd.text}</span>
-        <IconButton
-          label={h.myStatus === "liked" ? "Unlike" : "Like"}
-          active={h.myStatus === "liked"}
-          onClick={() => act({ id: h._id, kind: h.myStatus === "liked" ? "clear" : "like" })}
-        >
-          ♥
-        </IconButton>
-        <IconButton
-          label={h.myStatus === "entered" ? "Unmark entered" : "Mark entered"}
-          active={h.myStatus === "entered"}
-          onClick={() => act({ id: h._id, kind: h.myStatus === "entered" ? "clear" : "entered" })}
-        >
-          ✓
-        </IconButton>
-        <IconButton
-          label={h.myStatus === "dismissed" ? "Restore" : "Dismiss"}
-          active={h.myStatus === "dismissed"}
-          onClick={() =>
-            h.myStatus === "dismissed" ? act({ id: h._id, kind: "clear" }) : setDismissing(true)
-          }
-        >
-          ✕
-        </IconButton>
+        <span className={`mr-auto font-mono text-xs ${toneClass[cd.tone]}`}>
+          {cd.text}
+        </span>
+        {isOwner && (
+          <>
+            <IconButton
+              label={h.myStatus === "liked" ? "Unlike" : "Like"}
+              active={h.myStatus === "liked"}
+              onClick={() =>
+                act({
+                  id: h._id,
+                  kind: h.myStatus === "liked" ? "clear" : "like",
+                })
+              }
+            >
+              ♥
+            </IconButton>
+            <IconButton
+              label={
+                h.myStatus === "entered" ? "Unmark entered" : "Mark entered"
+              }
+              active={h.myStatus === "entered"}
+              onClick={() =>
+                act({
+                  id: h._id,
+                  kind: h.myStatus === "entered" ? "clear" : "entered",
+                })
+              }
+            >
+              ✓
+            </IconButton>
+            <IconButton
+              label={h.myStatus === "dismissed" ? "Restore" : "Dismiss"}
+              active={h.myStatus === "dismissed"}
+              onClick={() =>
+                h.myStatus === "dismissed"
+                  ? act({ id: h._id, kind: "clear" })
+                  : setDismissing(true)
+              }
+            >
+              ✕
+            </IconButton>
+          </>
+        )}
         <a
           href={h.url}
           target="_blank"
@@ -174,14 +221,18 @@ export function HackathonCard({
       {dismissing && (
         <div className="absolute inset-0 z-10 flex flex-col rounded-2xl bg-zinc-950/95 p-5">
           <p className="text-sm font-medium">Why dismiss {h.name}?</p>
-          <p className="text-xs text-zinc-500">Optional. Radar remembers this to learn your taste.</p>
+          <p className="text-xs text-zinc-500">
+            Optional. Radar remembers this to learn your taste.
+          </p>
           <div className="mt-3 flex flex-wrap gap-1.5">
             {QUICK_REASONS.map((r) => (
               <button
                 key={r}
                 onClick={() => setReason(r)}
                 className={`rounded-md border px-2 py-1 text-xs ${
-                  reason === r ? "border-emerald-400 text-emerald-300" : "border-zinc-700 text-zinc-400 hover:border-zinc-500"
+                  reason === r
+                    ? "border-emerald-400 text-emerald-300"
+                    : "border-zinc-700 text-zinc-400 hover:border-zinc-500"
                 }`}
               >
                 {r}
@@ -196,12 +247,19 @@ export function HackathonCard({
             className="mt-3 rounded-lg border border-zinc-700 bg-zinc-900 px-3 py-2 text-sm outline-none focus:border-zinc-500"
           />
           <div className="mt-auto flex justify-end gap-2 pt-3">
-            <button onClick={() => setDismissing(false)} className="px-3 py-1.5 text-xs text-zinc-400 hover:text-zinc-200">
+            <button
+              onClick={() => setDismissing(false)}
+              className="px-3 py-1.5 text-xs text-zinc-400 hover:text-zinc-200"
+            >
               Cancel
             </button>
             <button
               onClick={async () => {
-                await act({ id: h._id, kind: "dismiss", reason: reason || undefined });
+                await act({
+                  id: h._id,
+                  kind: "dismiss",
+                  reason: reason || undefined,
+                });
                 setDismissing(false);
               }}
               className="rounded-lg bg-rose-500/90 px-3 py-1.5 text-xs font-medium text-white hover:bg-rose-500"
@@ -247,11 +305,25 @@ function ScoreRing({ score }: { score: number }) {
   const pct = Math.max(0, Math.min(150, score)) / 150;
   const r = 20;
   const c = 2 * Math.PI * r;
-  const color = score >= 110 ? "#34d399" : score >= 80 ? "#a3e635" : score >= 40 ? "#fbbf24" : "#fb7185";
+  const color =
+    score >= 110
+      ? "#34d399"
+      : score >= 80
+        ? "#a3e635"
+        : score >= 40
+          ? "#fbbf24"
+          : "#fb7185";
   return (
     <div className="relative h-12 w-12 shrink-0" title={`Fit score ${score}`}>
       <svg viewBox="0 0 48 48" className="h-12 w-12 -rotate-90">
-        <circle cx="24" cy="24" r={r} fill="none" stroke="#27272a" strokeWidth="4" />
+        <circle
+          cx="24"
+          cy="24"
+          r={r}
+          fill="none"
+          stroke="#27272a"
+          strokeWidth="4"
+        />
         <circle
           cx="24"
           cy="24"
@@ -263,7 +335,9 @@ function ScoreRing({ score }: { score: number }) {
           strokeDasharray={`${c * pct} ${c}`}
         />
       </svg>
-      <span className="absolute inset-0 grid place-items-center font-mono text-xs font-semibold">{score}</span>
+      <span className="absolute inset-0 grid place-items-center font-mono text-xs font-semibold">
+        {score}
+      </span>
     </div>
   );
 }

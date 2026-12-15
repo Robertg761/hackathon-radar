@@ -1,6 +1,7 @@
 import { v } from "convex/values";
 import { mutation, query } from "./_generated/server";
 import { internal } from "./_generated/api";
+import { assertOwner } from "./lib/owner";
 import { getPrefs } from "./lib/prefs";
 
 export const get = query({
@@ -26,8 +27,10 @@ export const update = mutation({
     requireFreeStack: v.optional(v.boolean()),
     minBuildDays: v.optional(v.number()),
     prizeWeight: v.optional(v.number()),
+    ownerKey: v.optional(v.string()),
   },
-  handler: async (ctx, patch) => {
+  handler: async (ctx, { ownerKey, ...patch }) => {
+    assertOwner(ownerKey);
     const current = await getPrefs(ctx);
     const clean = Object.fromEntries(
       Object.entries(patch).filter(([, val]) => val !== undefined),

@@ -6,6 +6,7 @@ import { api } from "@/convex/_generated/api";
 import { HackathonCard } from "./components/HackathonCard";
 import { Learned, Preferences, ScrapeLog } from "./components/Sidebar";
 import { useNow } from "./components/hooks";
+import { OwnerProvider, useOwner } from "./components/owner";
 
 const VIEWS = [
   { id: "matches", label: "Matches" },
@@ -16,6 +17,15 @@ const VIEWS = [
 type View = (typeof VIEWS)[number]["id"];
 
 export default function Home() {
+  return (
+    <OwnerProvider>
+      <Radar />
+    </OwnerProvider>
+  );
+}
+
+function Radar() {
+  const { ownerKey, isOwner, locked } = useOwner();
   const [view, setView] = useState<View>("matches");
   const hackathons = useQuery(api.hackathons.list, { view });
   const viewer = useQuery(api.hackathons.viewerState);
@@ -40,22 +50,26 @@ export default function Home() {
   // Leaving the tab counts as having looked.
   useEffect(() => {
     const onHide = () => {
-      if (document.visibilityState === "hidden") void markAllSeen({});
+      if (document.visibilityState === "hidden") void markAllSeen({ ownerKey });
     };
     document.addEventListener("visibilitychange", onHide);
     return () => document.removeEventListener("visibilitychange", onHide);
-  }, [markAllSeen]);
+  }, [markAllSeen, ownerKey]);
 
   const newIds = useMemo(() => {
     if (!hackathons || baselineAt === null) return new Set<string>();
-    return new Set(hackathons.filter((h) => h.firstSeenAt > baselineAt).map((h) => h._id));
+    return new Set(
+      hackathons.filter((h) => h.firstSeenAt > baselineAt).map((h) => h._id),
+    );
   }, [hackathons, baselineAt]);
 
   const sorted = useMemo(() => {
     if (!hackathons) return undefined;
     // New matches float to the top of the Matches view.
     if (view !== "matches") return hackathons;
-    return [...hackathons].sort((a, b) => Number(newIds.has(b._id)) - Number(newIds.has(a._id)));
+    return [...hackathons].sort(
+      (a, b) => Number(newIds.has(b._id)) - Number(newIds.has(a._id)),
+    );
   }, [hackathons, newIds, view]);
 
   return (
@@ -63,30 +77,46 @@ export default function Home() {
       <header className="flex flex-wrap items-center gap-4">
         <RadarLogo />
         <div className="mr-auto">
-          <h1 className="text-xl font-semibold tracking-tight">Hackathon Radar</h1>
-          <p className="text-sm text-zinc-400">Hackathons that fit you, ranked and explained. New matches appear live.</p>
+          <h1 className="text-xl font-semibold tracking-tight">
+            Hackathon Radar
+          </h1>
+          <p className="text-sm text-zinc-400">
+            Hackathons that fit you, ranked and explained. New matches appear
+            live.
+          </p>
         </div>
-        <button
-          disabled={scanning}
-          onClick={async () => {
-            setScanning(true);
-            setScanNote(null);
-            try {
-              const r = await scanNow({});
-              if (!r.started) setScanNote(r.reason ?? "Scan skipped");
-            } catch (e) {
-              setScanNote(e instanceof Error ? e.message : "Scan failed");
-            } finally {
-              setScanning(false);
-            }
-          }}
-          className="flex items-center gap-2 rounded-xl border border-zinc-700 bg-zinc-900 px-4 py-2 text-sm font-medium transition hover:border-emerald-500/60 disabled:opacity-60"
-        >
-          <span className={`h-2 w-2 rounded-full bg-emerald-400 ${scanning ? "ping-soft" : ""}`} />
-          {scanning ? "Scanning…" : "Scan now"}
-        </button>
+        {locked && !isOwner && (
+          <span className="rounded-full border border-zinc-700 px-3 py-1 text-xs text-zinc-400">
+            Read-only demo
+          </span>
+        )}
+        {isOwner && (
+          <button
+            disabled={scanning}
+            onClick={async () => {
+              setScanning(true);
+              setScanNote(null);
+              try {
+                const r = await scanNow({ ownerKey });
+                if (!r.started) setScanNote(r.reason ?? "Scan skipped");
+              } catch (e) {
+                setScanNote(e instanceof Error ? e.message : "Scan failed");
+              } finally {
+                setScanning(false);
+              }
+            }}
+            className="flex items-center gap-2 rounded-xl border border-zinc-700 bg-zinc-900 px-4 py-2 text-sm font-medium transition hover:border-emerald-500/60 disabled:opacity-60"
+          >
+            <span
+              className={`h-2 w-2 rounded-full bg-emerald-400 ${scanning ? "ping-soft" : ""}`}
+            />
+            {scanning ? "Scanning…" : "Scan now"}
+          </button>
+        )}
       </header>
-      {scanNote && <p className="mt-2 text-right text-xs text-zinc-500">{scanNote}</p>}
+      {scanNote && (
+        <p className="mt-2 text-right text-xs text-zinc-500">{scanNote}</p>
+      )}
 
       <div className="mt-8 grid gap-8 lg:grid-cols-[1fr_320px]">
         <main>
@@ -96,7 +126,9 @@ export default function Home() {
                 key={v.id}
                 onClick={() => setView(v.id)}
                 className={`-mb-px border-b-2 px-3 py-2 text-sm transition ${
-                  view === v.id ? "border-emerald-400 text-zinc-50" : "border-transparent text-zinc-500 hover:text-zinc-300"
+                  view === v.id
+                    ? "border-emerald-400 text-zinc-50"
+                    : "border-transparent text-zinc-500 hover:text-zinc-300"
                 }`}
               >
                 {v.label}
@@ -111,11 +143,12 @@ export default function Home() {
                 <span className="relative inline-flex h-2.5 w-2.5 rounded-full bg-emerald-400" />
               </span>
               <span className="text-emerald-100">
-                <strong>{newIds.size}</strong> new {newIds.size === 1 ? "match" : "matches"} since you last looked
+                <strong>{newIds.size}</strong> new{" "}
+                {newIds.size === 1 ? "match" : "matches"} since you last looked
               </span>
               <button
                 onClick={async () => {
-                  await markAllSeen({});
+                  await markAllSeen({ ownerKey });
                   baseline.current = Date.now();
                   setBaselineAt(Date.now());
                 }}
@@ -129,7 +162,10 @@ export default function Home() {
           {sorted === undefined ? (
             <div className="grid gap-4 md:grid-cols-2">
               {Array.from({ length: 4 }).map((_, i) => (
-                <div key={i} className="h-56 animate-pulse rounded-2xl border border-zinc-800 bg-zinc-900/40" />
+                <div
+                  key={i}
+                  className="h-56 animate-pulse rounded-2xl border border-zinc-800 bg-zinc-900/40"
+                />
               ))}
             </div>
           ) : sorted.length === 0 ? (
@@ -137,8 +173,16 @@ export default function Home() {
           ) : (
             <div className="grid items-start gap-4 md:grid-cols-2">
               {sorted.map((h, i) => (
-                <div key={h._id} onClickCapture={() => setActions((n) => n + 1)}>
-                  <HackathonCard h={h} isNew={newIds.has(h._id)} now={now} index={i} />
+                <div
+                  key={h._id}
+                  onClickCapture={() => setActions((n) => n + 1)}
+                >
+                  <HackathonCard
+                    h={h}
+                    isNew={newIds.has(h._id)}
+                    now={now}
+                    index={i}
+                  />
                 </div>
               ))}
             </div>
