@@ -11,6 +11,7 @@
   import type { ApiFromModules, FilterApi, FunctionReference } from "convex/server";
   import type * as crons from "../crons.js";
 import type * as hackathons from "../hackathons.js";
+import type * as http from "../http.js";
 import type * as integrations_firecrawl from "../integrations/firecrawl.js";
 import type * as integrations_sentry from "../integrations/sentry.js";
 import type * as integrations_supermemory from "../integrations/supermemory.js";
@@ -38,6 +39,7 @@ import type * as sources_types from "../sources/types.js";
   declare const fullApi: ApiFromModules<{
     "crons": typeof crons,
 "hackathons": typeof hackathons,
+"http": typeof http,
 "integrations/firecrawl": typeof integrations_firecrawl,
 "integrations/sentry": typeof integrations_sentry,
 "integrations/supermemory": typeof integrations_supermemory,
