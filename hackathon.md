@@ -13,12 +13,12 @@
 - **Auth:** none
 - **AI models:** none
 - **Started:** 2026-12-15T04:09:52Z
-- **Last updated:** 2026-12-15T04:37:27Z
+- **Last updated:** 2026-12-15T04:58:37Z
 
 ## Partner evidence
 
 - **Convex:** schema, live queries, mutations, Node actions, crons and scheduled functions run the whole backend (`convex/schema.ts`, `convex/hackathons.ts`, `convex/scrape.ts`, `convex/crons.ts`, `app/page.tsx`)
-- **Firecrawl:** scrapes Devpost listing pages and hackathon rules pages with JSON-schema extraction (`convex/integrations/firecrawl.ts`, `convex/scrape.ts`, `convex/sources/devpost.ts`, `convex/sources/detail.ts`)
+- **Firecrawl:** scrapes Devpost and MLH listing pages and hackathon rules pages with JSON-schema extraction (`convex/integrations/firecrawl.ts`, `convex/scrape.ts`, `convex/sources/devpost.ts`, `convex/sources/mlh.ts`, `convex/sources/detail.ts`)
 - **Supermemory:** stores each like, dismissal and entry with its reason, searches those memories to adjust scores, and reads the learned profile (`convex/integrations/supermemory.ts`, `convex/memory.ts`)
 - **Sentry:** captures browser, server and edge errors in the Next.js app, and Firecrawl and Supermemory failures inside Convex actions (`instrumentation-client.ts`, `instrumentation.ts`, `sentry.server.config.ts`, `next.config.ts`, `app/global-error.tsx`, `convex/integrations/sentry.ts`)
 
@@ -51,3 +51,9 @@ Went live on Vercel, with each push deploying the Convex backend through
 memory actions. Added a read-only `/status` HTTP action. The first production
 scrape pulled 9 Devpost listings through Firecrawl and enriched the top two from
 their rules pages (`convex/http.ts`, `convex/integrations/sentry.ts`, `next.config.ts`).
+
+### 2026-12-15 - bd6cd4d
+Made the public site read-only for visitors: an optional `OWNER_KEY` on the Convex
+deployment gates likes, dismissals, preferences and scans, so outside clicks can't
+change the owner's Supermemory taste. Added MLH as a second Firecrawl source,
+merged through the same dedupe and scoring (`convex/lib/owner.ts`, `convex/sources/mlh.ts`, `app/components/owner.tsx`).
