@@ -1,0 +1,55 @@
+import { describe, expect, it } from "vitest";
+import { DEFAULT_PREFERENCES, scoreHackathon, type Scorable } from "../convex/lib/scoring";
+
+const NOW = Date.UTC(2026, 11, 15);
+const DAY = 86_400_000;
+
+const base: Scorable = {
+  format: "online",
+  canadaEligible: "yes",
+  openEnded: "yes",
+  freeStack: "yes",
+  prizeTotalUsd: 10_000,
+  deadlineAt: NOW + 20 * DAY,
+};
+
+describe("scoreHackathon", () => {
+  it("ranks an ideal hackathon above a locked-in, in-person one", () => {
+    const good = scoreHackathon(base, DEFAULT_PREFERENCES, NOW);
+    const bad = scoreHackathon(
+      { ...base, format: "in_person", requiredPlatform: "AcmeCloud", openEnded: "no" },
+      DEFAULT_PREFERENCES,
+      NOW,
+    );
+    expect(good.score).toBeGreaterThan(bad.score);
+    expect(bad.reasons.map((r) => r.label)).toContain("Must build on AcmeCloud");
+  });
+
+  it("explains every point", () => {
+    const { score, reasons } = scoreHackathon(base, DEFAULT_PREFERENCES, NOW);
+    expect(score).toBe(50 + reasons.reduce((s, r) => s + r.points, 0));
+    expect(reasons.find((r) => r.label === "$10k in prizes")?.points).toBe(20);
+  });
+
+  it("pushes closed or ineligible hackathons to the bottom", () => {
+    const closed = scoreHackathon({ ...base, deadlineAt: NOW - DAY }, DEFAULT_PREFERENCES, NOW);
+    const ineligible = scoreHackathon({ ...base, canadaEligible: "no" }, DEFAULT_PREFERENCES, NOW);
+    expect(closed.score).toBeLessThan(0);
+    expect(ineligible.score).toBeLessThan(50);
+  });
+
+  it("penalises too little time to build", () => {
+    const rushed = scoreHackathon({ ...base, deadlineAt: NOW + 2 * DAY }, DEFAULT_PREFERENCES, NOW);
+    expect(rushed.reasons.some((r) => r.label.startsWith("Only 2 days"))).toBe(true);
+  });
+
+  it("applies learned taste from Supermemory", () => {
+    const plain = scoreHackathon(base, DEFAULT_PREFERENCES, NOW);
+    const liked = scoreHackathon(
+      { ...base, tasteBoost: 12, tasteReason: "Similar to one you liked" },
+      DEFAULT_PREFERENCES,
+      NOW,
+    );
+    expect(liked.score - plain.score).toBe(12);
+  });
+});
