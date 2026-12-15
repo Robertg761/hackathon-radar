@@ -13,13 +13,13 @@
 - **Auth:** none
 - **AI models:** none
 - **Started:** 2026-12-15T04:09:52Z
-- **Last updated:** 2026-12-15T04:58:37Z
+- **Last updated:** 2026-12-15T23:13:27Z
 
 ## Partner evidence
 
 - **Convex:** schema, live queries, mutations, Node actions, crons and scheduled functions run the whole backend (`convex/schema.ts`, `convex/hackathons.ts`, `convex/scrape.ts`, `convex/crons.ts`, `app/page.tsx`)
 - **Firecrawl:** scrapes Devpost and MLH listing pages and hackathon rules pages with JSON-schema extraction (`convex/integrations/firecrawl.ts`, `convex/scrape.ts`, `convex/sources/devpost.ts`, `convex/sources/mlh.ts`, `convex/sources/detail.ts`)
-- **Supermemory:** stores each like, dismissal and entry with its reason, searches those memories to adjust scores, and reads the learned profile (`convex/integrations/supermemory.ts`, `convex/memory.ts`)
+- **Supermemory:** gives each visitor their own memory space, stores each like, dismissal and entry with its reason, searches those memories to adjust scores, and reads the learned profile (`convex/integrations/supermemory.ts`, `convex/memory.ts`)
 - **Sentry:** captures browser, server and edge errors in the Next.js app, and Firecrawl and Supermemory failures inside Convex actions (`instrumentation-client.ts`, `instrumentation.ts`, `sentry.server.config.ts`, `next.config.ts`, `app/global-error.tsx`, `convex/integrations/sentry.ts`)
 
 ## Log
@@ -57,3 +57,12 @@ Made the public site read-only for visitors: an optional `OWNER_KEY` on the Conv
 deployment gates likes, dismissals, preferences and scans, so outside clicks can't
 change the owner's Supermemory taste. Added MLH as a second Firecrawl source,
 merged through the same dedupe and scoring (`convex/lib/owner.ts`, `convex/sources/mlh.ts`, `app/components/owner.tsx`).
+
+### 2026-12-15 - d577c81
+Made the radar personal for every visitor with no login. Each browser gets an
+anonymous id, and likes, dismissals, entered marks, preferences and the "new since
+you last looked" marker are stored per visitor. Rankings are computed per visitor
+at read time, and each visitor has their own Supermemory space for learned taste.
+Removed the owner lock, so the site is never read-only. Gave the slow MLH page a
+longer timeout and made failed scrapes back off so other sources keep refreshing
+(`convex/hackathons.ts`, `convex/memory.ts`, `convex/lib/visitor.ts`, `app/components/visitor.tsx`, `convex/scrape.ts`).
