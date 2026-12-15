@@ -47,3 +47,13 @@ describe("canadaEligibility", () => {
     expect(canadaEligibility({})).toBe("unknown");
   });
 });
+
+import { isInCanada } from "../convex/sources/mlh";
+
+describe("isInCanada (MLH locations)", () => {
+  it("reads the trailing country code", () => {
+    expect(isInCanada("Toronto, Ontario, CA")).toBe(true);
+    expect(isInCanada("Isla Vista, CA, US")).toBe(false);
+    expect(isInCanada("Rajpura, Punjab, IN")).toBe(false);
+  });
+});
