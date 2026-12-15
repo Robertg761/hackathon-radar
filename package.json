@@ -12,6 +12,8 @@
   },
   "dependencies": {
     "@mendable/firecrawl-js": "^4.60.0",
+    "@sentry/nextjs": "^11.27.0",
+    "@sentry/node": "^11.27.0",
     "convex": "^1.51.2",
     "next": "16.5.1",
     "react": "19.3.1",
