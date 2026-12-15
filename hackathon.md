@@ -2,19 +2,44 @@
 
 - **Project:** Hackathon Radar
 - **Event:** Build Break
-- **What it does:** Finds hackathons that fit you and shows new matches live.
+- **What it does:** Finds hackathons that fit you, scores and explains each one, and shows new matches live.
 - **Live app:** not deployed
 - **Repo:** https://github.com/Robertg761/hackathon-radar
-- **Frontend:** not deployed
+- **Frontend:** Vercel
 - **Convex deployment:** not deployed
 - **Components:** none
-- **Partner stack:** none yet
-- **Convex features:** none yet
+- **Partner stack:** convex, firecrawl, supermemory
+- **Convex features:** schema, tables, indexes, queries, mutations, actions, crons, scheduled functions, realtime queries
 - **Auth:** none
 - **AI models:** none
-- **Started:** not started
-- **Last updated:** not started
+- **Started:** 2026-12-15T04:09:52Z
+- **Last updated:** 2026-12-15T04:21:21Z
 
 ## Partner evidence
 
+- **Convex:** schema, live queries, mutations, Node actions, crons and scheduled functions run the whole backend (`convex/schema.ts`, `convex/hackathons.ts`, `convex/scrape.ts`, `convex/crons.ts`, `app/page.tsx`)
+- **Firecrawl:** scrapes Devpost listing pages and hackathon rules pages with JSON-schema extraction (`convex/integrations/firecrawl.ts`, `convex/scrape.ts`, `convex/sources/devpost.ts`, `convex/sources/detail.ts`)
+- **Supermemory:** stores each like, dismissal and entry with its reason, searches those memories to adjust scores, and reads the learned profile (`convex/integrations/supermemory.ts`, `convex/memory.ts`)
+
 ## Log
+
+### 2026-12-15 - 5749b77
+Scaffolded a Next.js 16 app with TypeScript and Tailwind at the repo root, keeping
+the existing build log, README and gitignore.
+
+### 2026-12-15 - d37d12c
+Built the backend in Convex. The schema covers hackathons, preferences, user actions,
+viewer state, a page cache, a scrape run log and a Firecrawl credit ledger. A cron
+scrapes Devpost through Firecrawl's JSON extraction, dedupes the same hackathon across
+sites, scores it with explained reasons, and enriches top candidates from their rules
+pages within a monthly credit budget. Likes, dismissals and entries go to Supermemory,
+and similar memories boost or lower future scores. Unit tests cover normalizing and
+scoring (`convex/schema.ts`, `convex/scrape.ts`, `convex/hackathons.ts`, `convex/memory.ts`, `tests/`).
+
+### 2026-12-15 - 8231ca6
+Built the live UI on Convex realtime queries: ranked cards with a score breakdown,
+deadline countdowns, like, dismiss with a reason, and mark entered, plus a "new since
+you last looked" banner. A sidebar holds live preference controls, a Supermemory
+learned-taste panel and the scraper log with credit use. Added a Vercel build config
+that deploys Convex on each push (`app/page.tsx`, `app/components/`, `vercel.json`).
+Not deployed yet, so the scrapers have not run against a live deployment.
