@@ -11,3 +11,6 @@ build/
 *.log
 .DS_Store
 coverage/
+*.pem
+*.tsbuildinfo
+next-env.d.ts
