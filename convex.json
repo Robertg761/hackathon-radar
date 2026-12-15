@@ -1,5 +1,5 @@
 {
   "node": {
-    "externalPackages": ["@mendable/firecrawl-js"]
+    "externalPackages": ["@mendable/firecrawl-js", "@sentry/node"]
   }
 }

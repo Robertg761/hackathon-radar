@@ -10,6 +10,7 @@ import {
   firecrawlConfigured,
   scrapeJson,
 } from "./integrations/firecrawl";
+import { reportError } from "./integrations/sentry";
 import { hashString } from "./lib/normalize";
 import { DETAIL_PROMPT, DETAIL_SCHEMA, parseDetail } from "./sources/detail";
 import { getSource } from "./sources";
@@ -94,6 +95,7 @@ async function scrapeListing(ctx: ActionCtx, sourceId: string, url: string) {
       note: changed ? undefined : "Page unchanged",
     });
   } catch (e) {
+    await reportError(e, { area: "scrape", source: sourceId, url });
     await ctx.runMutation(internal.scrapeState.finishRun, {
       id: runId,
       status: "error",
@@ -140,6 +142,7 @@ async function enrich(
       note: pick.name,
     });
   } catch (e) {
+    await reportError(e, { area: "enrich", url: pick.url, hackathon: pick.name });
     await ctx.runMutation(internal.hackathons.markEnrichFailed, { id: pick.id });
     await ctx.runMutation(internal.scrapeState.finishRun, {
       id: runId,

@@ -12,6 +12,7 @@
   import type * as crons from "../crons.js";
 import type * as hackathons from "../hackathons.js";
 import type * as integrations_firecrawl from "../integrations/firecrawl.js";
+import type * as integrations_sentry from "../integrations/sentry.js";
 import type * as integrations_supermemory from "../integrations/supermemory.js";
 import type * as lib_normalize from "../lib/normalize.js";
 import type * as lib_prefs from "../lib/prefs.js";
@@ -38,6 +39,7 @@ import type * as sources_types from "../sources/types.js";
     "crons": typeof crons,
 "hackathons": typeof hackathons,
 "integrations/firecrawl": typeof integrations_firecrawl,
+"integrations/sentry": typeof integrations_sentry,
 "integrations/supermemory": typeof integrations_supermemory,
 "lib/normalize": typeof lib_normalize,
 "lib/prefs": typeof lib_prefs,

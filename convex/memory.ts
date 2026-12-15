@@ -11,6 +11,7 @@ import {
   supermemoryConfigured,
   tasteFor,
 } from "./integrations/supermemory";
+import { reportError } from "./integrations/sentry";
 import { describeHackathon } from "./lib/prefs";
 
 const TASTE_CANDIDATES = 15;
@@ -34,6 +35,7 @@ export const remember = internalAction({
       await ctx.runMutation(internal.hackathons.setActionMemory, { actionId, memoryId });
       await ctx.scheduler.runAfter(TASTE_DELAY_MS, internal.memory.refreshTaste, {});
     } catch (e) {
+      await reportError(e, { area: "memory", step: "remember", actionId });
       await ctx.runMutation(internal.hackathons.setActionMemory, {
         actionId,
         memoryError: (e instanceof Error ? e.message : String(e)).slice(0, 300),
@@ -54,7 +56,8 @@ export const refreshTaste = internalAction({
         try {
           const t = await tasteFor(describeHackathon(h));
           return { id: h._id, boost: t?.boost, reason: t?.reason };
-        } catch {
+        } catch (e) {
+          await reportError(e, { area: "memory", step: "taste", hackathon: h.name });
           return { id: h._id, boost: h.tasteBoost, reason: h.tasteReason };
         }
       }),
@@ -70,7 +73,8 @@ export const learned = action({
     if (!supermemoryConfigured()) return { ready: false, lines: [] };
     try {
       return { ready: true, lines: await learnedProfile() };
-    } catch {
+    } catch (e) {
+      await reportError(e, { area: "memory", step: "profile" });
       return { ready: true, lines: [] };
     }
   },
