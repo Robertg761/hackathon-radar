@@ -3,6 +3,7 @@
 import { useAction, useMutation, useQuery } from "convex/react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api } from "@/convex/_generated/api";
+import { ANYWHERE } from "@/convex/lib/countries";
 import { scanNotice } from "@/convex/lib/scan";
 import { signed } from "@/convex/lib/taste";
 import { SORTS, sortRows, type SortId } from "@/lib/cards";
@@ -16,6 +17,7 @@ import {
   Preferences,
   ScrapeLog,
 } from "./components/Sidebar";
+import { useCountry } from "./components/country";
 import {
   Filters,
   NO_FILTERS,
@@ -60,13 +62,15 @@ function Radar() {
   const toast = useToast();
   const [view, setViewState] = useState<View>("matches");
   // Matches always load: they drive the radar and the headline stats.
+  // Ranking depends on the visitor's country, so the lists wait for it.
+  const { country, settled } = useCountry();
   const matches = useQuery(
     api.hackathons.list,
-    visitorId ? { view: "matches", visitorId } : "skip",
+    visitorId && settled ? { view: "matches", visitorId } : "skip",
   );
   const other = useQuery(
     api.hackathons.list,
-    visitorId && view !== "matches" ? { view, visitorId } : "skip",
+    visitorId && settled && view !== "matches" ? { view, visitorId } : "skip",
   );
   const hackathons = view === "matches" ? matches : other;
   const viewer = useQuery(
@@ -494,7 +498,7 @@ function Radar() {
             ))}
           </nav>
 
-          <Filters value={filters} onChange={setFilters} />
+          <Filters value={filters} onChange={setFilters} country={country} />
           <ResultsBar
             loading={sorted === undefined}
             shown={visible?.length ?? 0}
@@ -603,6 +607,7 @@ function Radar() {
                           : undefined
                       }
                       tasteDelta={tasteDeltas.get(h._id)}
+                      country={country ?? ANYWHERE}
                     />
                   </div>
                 ))}

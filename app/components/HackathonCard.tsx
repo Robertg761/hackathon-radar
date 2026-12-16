@@ -65,8 +65,9 @@ export function HackathonCard({
   index,
   learning,
   tasteDelta,
+  country,
 }: {
-  h: Doc<"hackathons">;
+  h: Doc<"hackathons"> & { eligible?: string };
   isNew: boolean;
   now: number;
   index: number;
@@ -74,6 +75,8 @@ export function HackathonCard({
   learning?: ReactionKind;
   /** Points the latest taste update moved this card's score by. */
   tasteDelta?: number;
+  /** The visitor's country, for the eligibility tag. */
+  country: string;
 }) {
   const mutate = useMutation(api.hackathons.act);
   const visitorId = useVisitorId();
@@ -151,7 +154,7 @@ export function HackathonCard({
     });
   };
 
-  const tags = cardTags(h);
+  const tags = cardTags(h, 3, country);
   const sites = [...new Set(h.sources.map((s) => s.site))];
   const fit = fitSummary(h.score, h.scoreReasons);
   const color = LEVEL_COLOR[fit.level];

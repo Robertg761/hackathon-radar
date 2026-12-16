@@ -3,6 +3,7 @@
 import { useAction, useMutation, useQuery } from "convex/react";
 import { useEffect, useId, useRef, useState } from "react";
 import { api } from "@/convex/_generated/api";
+import { ANYWHERE, COUNTRY_CHOICES, placeLabel } from "@/convex/lib/countries";
 import { timeAgo } from "./hooks";
 import { CheckIcon, ChevronIcon, HeartIcon, XIcon } from "./icons";
 import { NOTED, moved, useTaste } from "./Taste";
@@ -144,6 +145,28 @@ export function Preferences() {
       hint="Yours alone. Changes re-rank the list live."
       status={saved ? "Saved" : undefined}
     >
+      <label className="grid gap-1.5 text-sm text-zinc-200">
+        Your country
+        <span className="relative">
+          <select
+            value={prefs.country}
+            onChange={(e) => update({ country: e.target.value })}
+            className="field appearance-none pr-9"
+          >
+            {COUNTRY_CHOICES.map((c) => (
+              <option key={c} value={c}>
+                {c === ANYWHERE ? "Anywhere (or not listed)" : c}
+              </option>
+            ))}
+          </select>
+          <ChevronIcon className="pointer-events-none absolute top-1/2 right-3 h-3 w-3 -translate-y-1/2 text-mute" />
+        </span>
+        <span className="text-xs leading-relaxed text-mute">
+          {prefs.country === ANYWHERE
+            ? "Only hackathons open worldwide count as confirmed for you."
+            : `Each hackathon's rules are checked for ${placeLabel(prefs.country)}.`}
+        </span>
+      </label>
       <div className="-my-1 grid">
         <Toggle
           label="Prefer online"
@@ -180,9 +203,6 @@ export function Preferences() {
         format={(v) => (v === 0 ? "Ignore prizes" : `${v}×`)}
         onCommit={(v) => update({ prizeWeight: v })}
       />
-      <p className="text-xs text-mute">
-        Eligibility is checked for {prefs.country}.
-      </p>
     </Panel>
   );
 }

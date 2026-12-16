@@ -19,6 +19,8 @@ import type * as integrations_firecrawl from "../integrations/firecrawl.js";
 import type * as integrations_resend from "../integrations/resend.js";
 import type * as integrations_sentry from "../integrations/sentry.js";
 import type * as integrations_supermemory from "../integrations/supermemory.js";
+import type * as lib_countries from "../lib/countries.js";
+import type * as lib_eligibility from "../lib/eligibility.js";
 import type * as lib_fit from "../lib/fit.js";
 import type * as lib_ics from "../lib/ics.js";
 import type * as lib_normalize from "../lib/normalize.js";
@@ -60,6 +62,8 @@ import type * as taste from "../taste.js";
 "integrations/resend": typeof integrations_resend,
 "integrations/sentry": typeof integrations_sentry,
 "integrations/supermemory": typeof integrations_supermemory,
+"lib/countries": typeof lib_countries,
+"lib/eligibility": typeof lib_eligibility,
 "lib/fit": typeof lib_fit,
 "lib/ics": typeof lib_ics,
 "lib/normalize": typeof lib_normalize,

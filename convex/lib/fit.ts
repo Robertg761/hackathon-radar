@@ -1,5 +1,5 @@
 // Turns a score breakdown into a short, plain-language verdict for a card:
-// "Great fit: online, open to Canada, $25k in prizes. But: in person only."
+// "Great fit: online, open to the UK, $25k in prizes. But: in person only."
 
 import type { Reason } from "./scoring";
 

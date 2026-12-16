@@ -1,18 +1,32 @@
 // Pure helpers for the card grid: which tags a card shows, and how the list
 // can be sorted. Kept free of React so they are easy to test.
 
+import { notOpenToLabel, openToLabel } from "../convex/lib/countries";
+
 export type TagTone = "good" | "bad" | "neutral" | "theme";
 export type Tag = { label: string; tone: TagTone };
 
 type Taggable = {
   format: string;
   location?: string;
+  /** Stored eligibility for Canada; used when `eligible` is absent. */
   canadaEligible: string;
+  /** Eligibility for the visitor's own country, worked out by the backend. */
+  eligible?: string;
   requiredPlatform?: string;
   openEnded: string;
   teamRules?: string;
   themes: string[];
 };
+
+/**
+ * Whether the visitor can enter from their country: the per-visitor answer
+ * when the backend sent one, else the stored answer for Canada (a backend
+ * from before countries could be chosen).
+ */
+export function eligibleFor(h: { eligible?: string; canadaEligible: string }) {
+  return h.eligible ?? h.canadaEligible;
+}
 
 const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, "");
 
@@ -27,8 +41,13 @@ const ECHOES: Record<string, string[]> = {
  * The tags under a card: status tags first (format, eligibility, lock-in,
  * team rules), then up to `maxThemes` themes. A theme that repeats a status
  * tag ("Open-ended" next to "Open-ended") or another theme is dropped.
+ * `country` is the visitor's country, for the eligibility tag.
  */
-export function cardTags(h: Taggable, maxThemes = 3): Tag[] {
+export function cardTags(
+  h: Taggable,
+  maxThemes = 3,
+  country: string = "Canada",
+): Tag[] {
   const tags: Tag[] = [];
   if (h.format === "online") tags.push({ label: "Online", tone: "good" });
   else if (h.format === "hybrid")
@@ -38,10 +57,11 @@ export function cardTags(h: Taggable, maxThemes = 3): Tag[] {
       label: h.location ? `In person · ${h.location}` : "In person",
       tone: "bad",
     });
-  if (h.canadaEligible === "yes")
-    tags.push({ label: "Open to Canada", tone: "good" });
-  if (h.canadaEligible === "no")
-    tags.push({ label: "Not open to Canada", tone: "bad" });
+  const eligible = eligibleFor(h);
+  if (eligible === "yes")
+    tags.push({ label: openToLabel(country), tone: "good" });
+  if (eligible === "no")
+    tags.push({ label: notOpenToLabel(country), tone: "bad" });
   if (h.requiredPlatform)
     tags.push({ label: `Requires ${h.requiredPlatform}`, tone: "bad" });
   else if (h.openEnded === "yes")

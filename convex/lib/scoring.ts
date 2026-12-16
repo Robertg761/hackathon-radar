@@ -1,6 +1,7 @@
 // Pure scoring: rank a hackathon against a visitor's preferences and explain why.
 // Every point added or removed comes with a human-readable reason for the UI.
 
+import { notOpenToLabel, openToLabel } from "./countries";
 import type { Format, TriState } from "./normalize";
 
 export type Preferences = {
@@ -24,7 +25,10 @@ export const DEFAULT_PREFERENCES: Preferences & { hideDismissed: boolean } = {
 
 export type Scorable = {
   format: Format;
+  /** Eligibility stored on the listing, for Canada (the baseline country). */
   canadaEligible: TriState;
+  /** Eligibility for the visitor's own country, when it was worked out. */
+  eligible?: TriState;
   openEnded: TriState;
   freeStack: TriState;
   requiredPlatform?: string;
@@ -62,8 +66,9 @@ export function scoreHackathon(
   }
 
   // Eligibility from the visitor's country.
-  if (h.canadaEligible === "yes") add(15, `Open to ${prefs.country}`);
-  else if (h.canadaEligible === "no") add(-100, `Not open to ${prefs.country}`);
+  const eligible = h.eligible ?? h.canadaEligible;
+  if (eligible === "yes") add(15, openToLabel(prefs.country));
+  else if (eligible === "no") add(-100, notOpenToLabel(prefs.country));
   else add(-5, "Eligibility not confirmed yet");
 
   // Open-ended vs locked into a sponsor platform.

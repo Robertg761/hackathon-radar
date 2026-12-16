@@ -12,6 +12,8 @@
 // Query-string switches for previewing states:
 //   ?live=1          a new hackathon "arrives" 4 seconds after load
 //   ?scan=1          a scheduled scan starts on its own shortly after load
+//   ?visitor=new     a first-time visitor: no saved preferences, so the page
+//                    suggests a country from the browser's time zone
 //   ?state=loading   queries never resolve (loading skeletons)
 //   ?state=empty     the radar has found nothing yet
 //   ?state=old       the backend is a version behind (as a preview build's
@@ -25,6 +27,8 @@ import {
   useSyncExternalStore,
   type ReactNode,
 } from "react";
+import { countryChoice, isCountryChoice } from "../convex/lib/countries";
+import { eligibilityForVisitor } from "../convex/lib/eligibility";
 import { decideManualScan, scanMessage } from "../convex/lib/scan";
 import { scoreHackathon } from "../convex/lib/scoring";
 import {
@@ -65,6 +69,8 @@ const store = {
   ),
   reasons: new Map<string, string>(),
   prefs: { ...(responses["preferences:get"] as Prefs) },
+  /** Whether preferences are saved; null until something saves them. */
+  saved: null as boolean | null,
   email: null as string | null,
   feed: null as string | null,
   // Learned-taste nudges per hackathon, and what the last refresh changed.
@@ -346,19 +352,31 @@ function useScheduledScan() {
   }, [on]);
 }
 
+/** Saved preferences exist, unless this is a ?visitor=new preview. */
+const prefsSaved = () =>
+  store.saved ?? new URLSearchParams(location.search).get("visitor") !== "new";
+
 /** Re-score every sample row with the current preferences, like the backend. */
 function ranked(arrived: boolean) {
   const rows = arrived ? [arrival, ...hackathons] : hackathons;
   return rows
     .map((h) => {
       const taste = store.taste.get(h._id);
+      const prefs = store.prefs as Parameters<typeof scoreHackathon>[1];
+      const eligible = eligibilityForVisitor(h, prefs.country);
       const { score, reasons } = scoreHackathon(
-        { ...h, tasteBoost: taste?.boost, tasteReason: taste?.reason },
-        store.prefs as Parameters<typeof scoreHackathon>[1],
+        {
+          ...h,
+          eligible,
+          tasteBoost: taste?.boost,
+          tasteReason: taste?.reason,
+        },
+        prefs,
         NOW,
       );
       return {
         ...h,
+        eligible,
         score,
         scoreReasons: reasons,
         myStatus: store.status.get(h._id),
@@ -386,7 +404,7 @@ function answer(
         : rows.filter((h) => h.myStatus === view);
     }
     case "preferences:get":
-      return { ...store.prefs };
+      return { ...store.prefs, saved: prefsSaved() };
     case "alerts:mine":
       return { email: store.email, ready: true };
     case "calendar:myFeed":
@@ -465,7 +483,18 @@ export function useMutation(f: FunctionReference<"mutation">) {
         case "preferences:update": {
           const { visitorId: _visitorId, ...patch } = args ?? {};
           void _visitorId;
+          if (patch.country !== undefined && !isCountryChoice(patch.country))
+            throw new Error("Pick a country from the list.");
           Object.assign(store.prefs, patch);
+          store.saved = true;
+          break;
+        }
+        case "preferences:suggestCountry": {
+          // Like the backend: only a visitor with nothing saved gets one.
+          if (!prefsSaved()) {
+            store.prefs.country = countryChoice(args?.country);
+            store.saved = true;
+          }
           break;
         }
         case "alerts:subscribe": {
