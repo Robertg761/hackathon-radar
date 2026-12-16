@@ -270,6 +270,7 @@ const run = (
   kind,
   status: "ok",
   startedAt: NOW - mins * 60_000,
+  finishedAt: NOW - mins * 60_000 + 20_000,
   ...extra,
 });
 
@@ -278,13 +279,15 @@ export const responses: Record<string, unknown> = {
   "hackathons:viewerState": { lastSeenAt: NOW - 2 * 3_600_000 },
   "scrapeState:status": {
     runs: [
-      // Older than the "Scan now" cooldown, so the first press runs a scan.
-      run("devpost", "listing", 14, { found: 24, inserted: 2 }),
-      run("dorahacks", "listing", 38, { found: 8, inserted: 1 }),
-      run("starfieldlabs.ai", "enrich", 39, { note: "Dark Factory Hackathon" }),
-      run("devfolio", "listing", 52, { found: 24, inserted: 21 }),
-      run("luma", "listing", 53, { found: 4, inserted: 4 }),
-      run("mlh", "listing", 230, { found: 48, inserted: 48 }),
+      // The latest scan: two listing pages, then one rules page. It is older
+      // than the "Scan now" cooldown, so the first press runs a scan.
+      run("starfieldlabs.ai", "enrich", 14, { note: "Dark Factory Hackathon" }),
+      run("dorahacks", "listing", 14.4, { found: 8, inserted: 1 }),
+      run("devpost", "listing", 14.8, { found: 24, inserted: 2 }),
+      // Earlier scheduled scans.
+      run("devfolio", "listing", 254, { found: 24, inserted: 21 }),
+      run("luma", "listing", 254.4, { found: 4, inserted: 4 }),
+      run("mlh", "listing", 494, { found: 48, inserted: 48 }),
     ],
     creditsUsed: 120,
     creditBudget: 900,

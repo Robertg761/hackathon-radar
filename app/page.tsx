@@ -5,6 +5,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api } from "@/convex/_generated/api";
 import { scanNotice } from "@/convex/lib/scan";
 import { SORTS, sortRows, type SortId } from "@/lib/cards";
+import { scanFeed } from "@/lib/scanFeed";
 import { HackathonCard } from "./components/HackathonCard";
 import {
   CalendarFeed,
@@ -24,6 +25,7 @@ import {
 } from "./components/Filters";
 import { Intro, useIntro } from "./components/Intro";
 import { RadarScope, ScopeLegend } from "./components/RadarScope";
+import { ScanTicker } from "./components/ScanTicker";
 import { BellIcon, SlidersIcon } from "./components/icons";
 import { useGreatFitNotifications } from "./components/notify";
 import { timeAgo, useNow } from "./components/hooks";
@@ -72,7 +74,8 @@ function Radar() {
   const markAllSeen = useMutation(api.hackathons.markAllSeen);
   const scanNow = useAction(api.scrape.scanNow);
   const now = useNow(1000);
-  const [scanning, setScanning] = useState(false);
+  // Set while this visitor's own "Scan now" press is in flight.
+  const [pressedAt, setPressedAt] = useState<number | null>(null);
   const [actions, setActions] = useState(0);
   const [filters, setFilterState] = useState<FilterState>(NO_FILTERS);
   const [sort, setSortState] = useState<SortId>("fit");
@@ -145,6 +148,14 @@ function Radar() {
     };
   }, [matches]);
   const lastScan = status?.runs.find((r) => r.status === "ok")?.startedAt;
+  // A scan is in progress when this visitor pressed the button, or when the
+  // run log shows one reporting in (a scheduled scan, or another visitor's).
+  const feed = useMemo(
+    () => (status && now ? scanFeed(status.runs, now) : undefined),
+    [status, now],
+  );
+  const pressed = pressedAt !== null;
+  const scanning = pressed || Boolean(feed?.active);
   const notify = useGreatFitNotifications(matches, newIds);
 
   const closest = useMemo(() => {
@@ -215,7 +226,7 @@ function Radar() {
   }, [matches, toast]);
 
   const runScan = async () => {
-    setScanning(true);
+    setPressedAt(Date.now());
     try {
       const r = await scanNow({});
       if (r.started) {
@@ -245,7 +256,7 @@ function Radar() {
         text: e instanceof Error ? e.message : "Try again in a moment.",
       });
     } finally {
-      setScanning(false);
+      setPressedAt(null);
     }
   };
 
@@ -341,7 +352,7 @@ function Radar() {
           <div className="mt-6 flex flex-wrap items-center gap-2.5">
             <button
               type="button"
-              disabled={scanning}
+              disabled={pressed}
               aria-busy={scanning}
               onClick={runScan}
               className="btn btn-signal btn-lg min-w-[10.25rem] text-sm shadow-[0_0_30px_-6px_rgba(92,255,176,0.7)] hover:shadow-[0_0_40px_-4px_rgba(92,255,176,0.9)] disabled:opacity-80 md:max-lg:min-w-[9.75rem] md:max-lg:px-4"
@@ -358,6 +369,7 @@ function Radar() {
               SEE MATCHES
             </a>
           </div>
+          <ScanTicker feed={feed} now={now} pressedAt={pressedAt} />
         </div>
 
         <div className="min-w-0 self-center [grid-area:scope]">
@@ -515,7 +527,7 @@ function Radar() {
             ) : (
               <EmptyState
                 view={view}
-                scanning={scanning}
+                scanning={pressed}
                 onScan={runScan}
                 onMatches={() => setView("matches")}
               />

@@ -64,6 +64,20 @@ export function cardTags(h: Taggable, maxThemes = 3): Tag[] {
   return tags;
 }
 
+const SITE_LABELS: Record<string, string> = {
+  devpost: "Devpost",
+  mlh: "MLH",
+  luma: "Luma",
+  devfolio: "Devfolio",
+  dorahacks: "DoraHacks",
+  starfield: "lablab.ai",
+};
+
+/** Display name for a source id ("mlh" becomes "MLH"). */
+export function siteLabel(site: string) {
+  return SITE_LABELS[site] ?? site;
+}
+
 export const SORTS = [
   { id: "fit", label: "Best fit" },
   { id: "deadline", label: "Closing soon" },

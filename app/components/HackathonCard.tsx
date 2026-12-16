@@ -6,7 +6,7 @@ import { api } from "@/convex/_generated/api";
 import type { Doc } from "@/convex/_generated/dataModel";
 import { fitLevel, fitSummary } from "@/convex/lib/fit";
 import { buildIcs } from "@/convex/lib/ics";
-import { cardTags, type TagTone } from "@/lib/cards";
+import { cardTags, siteLabel, type TagTone } from "@/lib/cards";
 import { countdown, shortDate } from "./hooks";
 import {
   ArrowOutIcon,
@@ -796,19 +796,6 @@ const LEVEL_COLOR = {
   maybe: "#ffb547",
   poor: "#ff6b7d",
 } as const;
-
-const SITE_LABELS: Record<string, string> = {
-  devpost: "Devpost",
-  mlh: "MLH",
-  luma: "Luma",
-  devfolio: "Devfolio",
-  dorahacks: "DoraHacks",
-  starfield: "lablab.ai",
-};
-
-function siteLabel(site: string) {
-  return SITE_LABELS[site] ?? site;
-}
 
 function formatMoney(n: number) {
   if (n >= 1_000_000) return `$${(n / 1_000_000).toFixed(1)}M`;
