@@ -90,7 +90,7 @@ export async function forgetReactions(
     const { errors } = await getClient().documents.delete(namespaceFor(visitorId), {
       ids: memoryIds,
     });
-    const failed = errors.filter((e) => !ALREADY_GONE.test(e.error));
+    const failed = (errors ?? []).filter((e) => !ALREADY_GONE.test(e.error));
     const kept = new Set(failed.map((e) => e.id));
     return { gone: memoryIds.filter((id) => !kept.has(id)), failed };
   } catch (e) {
