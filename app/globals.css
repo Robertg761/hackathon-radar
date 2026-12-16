@@ -469,6 +469,14 @@ button:disabled {
   animation: count-flash 1.2s ease-out;
 }
 
+/* The note on a card whose score a taste update just moved. */
+@keyframes taste-flash {
+  from { background-color: rgba(196, 181, 253, 0.45); box-shadow: 0 0 16px rgba(196, 181, 253, 0.55); }
+}
+.taste-flash {
+  animation: taste-flash 1.6s ease-out;
+}
+
 /* A pressed action button pops once so the press registers. */
 @keyframes pop {
   0% { transform: scale(1); }
@@ -527,7 +535,7 @@ button:disabled {
     scroll-behavior: auto;
   }
   .sweep, .blip, .ripple, .ping-soft, .scan-line, .card-in, .locate,
-  .count-flash, .pop, .reveal, .toast-in, .toast-timer, .skeleton {
+  .count-flash, .taste-flash, .pop, .reveal, .toast-in, .toast-timer, .skeleton {
     animation: none !important;
   }
   [data-tip]::after {

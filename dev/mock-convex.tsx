@@ -4,13 +4,18 @@
 //
 // It keeps a small in-memory store, so likes, dismissals, preferences, email
 // alerts and the calendar link all respond the way they do against the real
-// backend (including re-ranking when a preference changes). Reload to reset.
+// backend (including re-ranking when a preference changes). A reaction is
+// "learned" a few seconds later, the way Supermemory's answer arrives late:
+// listings that share a theme with it get a taste nudge, and an undo takes
+// the nudge away again. Reload to reset.
 //
 // Query-string switches for previewing states:
 //   ?live=1          a new hackathon "arrives" 4 seconds after load
 //   ?scan=1          a scheduled scan starts on its own shortly after load
 //   ?state=loading   queries never resolve (loading skeletons)
 //   ?state=empty     the radar has found nothing yet
+//   ?state=old       the backend is a version behind (as a preview build's
+//                    is): queries added since then fail, the page carries on
 import { getFunctionName, type FunctionReference } from "convex/server";
 import {
   useCallback,
@@ -22,6 +27,12 @@ import {
 } from "react";
 import { decideManualScan, scanMessage } from "../convex/lib/scan";
 import { scoreHackathon } from "../convex/lib/scoring";
+import {
+  citesForgotten,
+  tasteChanges,
+  type ReactionKind,
+  type TasteChange,
+} from "../convex/lib/taste";
 import { NOW, arrival, hackathons, responses } from "./mock-data";
 
 const nameOf = (f: FunctionReference<"query" | "mutation" | "action">) =>
@@ -56,6 +67,27 @@ const store = {
   prefs: { ...(responses["preferences:get"] as Prefs) },
   email: null as string | null,
   feed: null as string | null,
+  // Learned-taste nudges per hackathon, and what the last refresh changed.
+  taste: new Map<string, { boost: number; reason: string }>(
+    hackathons.flatMap((h) =>
+      h.tasteBoost && h.tasteReason
+        ? [[h._id, { boost: h.tasteBoost, reason: h.tasteReason }] as const]
+        : [],
+    ),
+  ),
+  learning: {
+    seq: 0,
+    pending: null as {
+      hackathonId: string;
+      name: string;
+      kind: ReactionKind;
+      since: number;
+    } | null,
+    refreshedAt: null as number | null,
+    changes: [] as TasteChange[],
+    learned: [...(responses["memory:learned"] as { lines: string[] }).lines],
+    learnedAt: (NOW - 3_600_000) as number | null,
+  },
   runs: [...(responses["scrapeState:status"] as ScrapeStatus).runs],
   /** Last "Scan now" press that started a scan. */
   claim: null as { at: number; done: boolean } | null,
@@ -157,6 +189,119 @@ async function simulateScan() {
   }
 }
 
+/** How long the sample backend takes to "learn" a reaction, or forget one. */
+const LEARN_MS = 7000;
+const FORGET_MS = 3000;
+
+/**
+ * Stand-in for the Supermemory round trip: some seconds after a reaction,
+ * the top unreacted listings that share a theme with it get a nudge (up for
+ * a like or entry, down for a dismissal). An undo removes the nudges that
+ * cite the hackathon. Records what moved, like `hackathons.setTaste`.
+ */
+function learnLater(id: string, kind: ReactionKind, reason?: string) {
+  const source = [arrival, ...hackathons].find((h) => h._id === id);
+  if (!source) return;
+  const seq = ++store.learning.seq;
+  store.learning.pending = {
+    hackathonId: id,
+    name: source.name,
+    kind,
+    since: Date.now(),
+  };
+  setTimeout(
+    () => {
+      const before = [...store.taste].map(([hid, t]) => ({
+        id: hid,
+        boost: t.boost,
+      }));
+      // The latest reaction replaces whatever was learned from this one before.
+      for (const [hid, t] of store.taste)
+        if (citesForgotten(t.reason, [source.name])) store.taste.delete(hid);
+      const about = `hackathons like ${source.name}`;
+      store.learning.learned = store.learning.learned.filter(
+        (l) => !l.endsWith(about),
+      );
+      if (kind !== "clear") {
+        const sign = kind === "dismiss" ? -1 : 1;
+        const verb =
+          kind === "dismiss"
+            ? "dismissed"
+            : kind === "entered"
+              ? "entered"
+              : "liked";
+        const candidates = ranked(store.arrived)
+          .filter((h) => !h.myStatus && h._id !== id)
+          .slice(0, 12);
+        for (const h of candidates) {
+          const shared = h.themes.filter((t) => source.themes.includes(t));
+          const locked =
+            Boolean(h.requiredPlatform) && Boolean(source.requiredPlatform);
+          const similarity = shared.length + Number(locked);
+          if (similarity === 0) continue;
+          const boost = Math.max(
+            -20,
+            Math.min(
+              20,
+              (store.taste.get(h._id)?.boost ?? 0) +
+                sign * (4 + 4 * similarity),
+            ),
+          );
+          if (boost === 0) store.taste.delete(h._id);
+          else
+            store.taste.set(h._id, {
+              boost,
+              reason: `Similar to one you ${verb}: ${source.name}`,
+            });
+        }
+        store.learning.learned = [
+          kind === "dismiss"
+            ? `${reason ? `Passes ("${reason}")` : "Passes"} on ${about}`
+            : `${kind === "entered" ? "Enters" : "Likes"} ${about}`,
+          ...store.learning.learned,
+        ].slice(0, 8);
+      }
+      const after = [...store.taste].map(([hid, t]) => ({
+        id: hid,
+        boost: t.boost,
+      }));
+      store.learning.changes = tasteChanges(before, after);
+      store.learning.refreshedAt = Date.now();
+      store.learning.learnedAt = Date.now();
+      if (store.learning.seq === seq) store.learning.pending = null;
+      bump();
+    },
+    kind === "clear" ? FORGET_MS : LEARN_MS,
+  );
+}
+
+/** The mock's `taste:status`. */
+function tasteStatus() {
+  const all = [arrival, ...hackathons];
+  const reactions = [...store.status].reverse();
+  const count = (s: Status) => reactions.filter(([, v]) => v === s).length;
+  return {
+    ready: true,
+    pending: store.learning.pending,
+    refreshedAt: store.learning.refreshedAt,
+    changes: store.learning.changes,
+    failedAt: null,
+    reactions: {
+      liked: count("liked"),
+      entered: count("entered"),
+      dismissed: count("dismissed"),
+    },
+    recent: reactions.slice(0, 4).map(([hackathonId, status]) => ({
+      hackathonId,
+      name: all.find((h) => h._id === hackathonId)?.name ?? "",
+      status,
+      reason: store.reasons.get(hackathonId),
+    })),
+    learned: store.learning.learned,
+    learnedAt: store.learning.learnedAt,
+  };
+}
+
 /** The mock's `scrape:scanNow`: the real cooldown rules over the mock runs. */
 async function scanNow() {
   const now = Date.now();
@@ -206,8 +351,9 @@ function ranked(arrived: boolean) {
   const rows = arrived ? [arrival, ...hackathons] : hackathons;
   return rows
     .map((h) => {
+      const taste = store.taste.get(h._id);
       const { score, reasons } = scoreHackathon(
-        h,
+        { ...h, tasteBoost: taste?.boost, tasteReason: taste?.reason },
         store.prefs as Parameters<typeof scoreHackathon>[1],
         NOW,
       );
@@ -222,38 +368,70 @@ function ranked(arrived: boolean) {
     .sort((a, b) => b.score - a.score);
 }
 
+/** Answer one query from the store. `undefined` means still loading. */
+function answer(
+  name: string,
+  args: unknown,
+  state: string | null,
+  arrived: boolean,
+) {
+  if (args === "skip" || state === "loading") return undefined;
+  switch (name) {
+    case "hackathons:list": {
+      if (state === "empty") return [];
+      const view = (args as { view?: string } | undefined)?.view;
+      const rows = ranked(arrived);
+      return view === "matches"
+        ? rows.filter((h) => h.myStatus !== "dismissed")
+        : rows.filter((h) => h.myStatus === view);
+    }
+    case "preferences:get":
+      return { ...store.prefs };
+    case "alerts:mine":
+      return { email: store.email, ready: true };
+    case "calendar:myFeed":
+      return store.feed;
+    case "taste:status":
+      return state === "old"
+        ? new Error("Could not find public function for 'taste:status'")
+        : tasteStatus();
+    case "scrapeState:status":
+      return { ...(responses[name] as ScrapeStatus), runs: store.runs };
+    default:
+      return responses[name];
+  }
+}
+
 export function useQuery(f: FunctionReference<"query">, args?: unknown) {
   const arrived = useArrived();
   useScheduledScan();
   const version = useVersion();
   const state = useParam("state");
-  const skip = args === "skip";
   const name = nameOf(f);
-  const view = (args as { view?: string } | undefined)?.view;
+  const key = JSON.stringify(args ?? null);
   return useMemo(() => {
     void version;
-    if (skip) return undefined;
-    if (state === "loading") return undefined;
-    switch (name) {
-      case "hackathons:list": {
-        if (state === "empty") return [];
-        const rows = ranked(arrived);
-        return view === "matches"
-          ? rows.filter((h) => h.myStatus !== "dismissed")
-          : rows.filter((h) => h.myStatus === view);
-      }
-      case "preferences:get":
-        return { ...store.prefs };
-      case "alerts:mine":
-        return { email: store.email, ready: true };
-      case "calendar:myFeed":
-        return store.feed;
-      case "scrapeState:status":
-        return { ...(responses[name] as ScrapeStatus), runs: store.runs };
-      default:
-        return responses[name];
-    }
-  }, [version, state, skip, name, view, arrived]);
+    return answer(name, JSON.parse(key) ?? undefined, state, arrived);
+  }, [version, state, name, key, arrived]);
+}
+
+/** Several queries at once; the real hook returns failures as Error values. */
+export function useQueries(
+  queries: Record<string, { query: FunctionReference<"query">; args: unknown }>,
+) {
+  const arrived = useArrived();
+  const version = useVersion();
+  const state = useParam("state");
+  const key = JSON.stringify(
+    Object.entries(queries).map(([k, q]) => [k, nameOf(q.query), q.args]),
+  );
+  return useMemo(() => {
+    void version;
+    const list = JSON.parse(key) as [string, string, unknown][];
+    return Object.fromEntries(
+      list.map(([k, name, args]) => [k, answer(name, args, state, arrived)]),
+    );
+  }, [version, state, key, arrived]);
 }
 
 export function useMutation(f: FunctionReference<"mutation">) {
@@ -270,8 +448,9 @@ export function useMutation(f: FunctionReference<"mutation">) {
           };
           store.reasons.delete(id);
           if (kind === "dismiss" && reason) store.reasons.set(id, reason);
-          if (kind === "clear") store.status.delete(id);
-          else
+          // Re-inserting keeps the map in "latest reaction last" order.
+          store.status.delete(id);
+          if (kind !== "clear")
             store.status.set(
               id,
               kind === "like"
@@ -280,6 +459,7 @@ export function useMutation(f: FunctionReference<"mutation">) {
                   ? "dismissed"
                   : "entered",
             );
+          learnLater(id, kind as ReactionKind, reason);
           break;
         }
         case "preferences:update": {
@@ -315,6 +495,12 @@ export function useAction(f: FunctionReference<"action">) {
   const name = nameOf(f);
   return useCallback(async () => {
     if (name === "scrape:scanNow") return scanNow();
+    if (name === "memory:learned") {
+      await wait(400);
+      store.learning.learnedAt = Date.now();
+      bump();
+      return { ready: true, lines: store.learning.learned };
+    }
     return responses[name] ?? null;
   }, [name]);
 }

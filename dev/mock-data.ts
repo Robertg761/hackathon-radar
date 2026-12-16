@@ -46,7 +46,7 @@ const ROWS: Row[] = [
     {
       open: "yes",
       free: "yes",
-      themes: ["Agents", "Web"],
+      themes: ["AI", "Agents", "Web"],
       tagline: "Agents that browse, act and cooperate on the open web.",
       taste: [8, "Similar to agent hackathons you liked"],
     },
@@ -236,6 +236,7 @@ export const arrival = (() => {
     canadaEligible: "yes" as const,
     openEnded: "yes" as const,
     freeStack: "yes" as const,
+    requiredPlatform: undefined as string | undefined,
     prizeTotalUsd: 20000,
     deadlineAt: NOW + 24 * 86_400_000,
   };

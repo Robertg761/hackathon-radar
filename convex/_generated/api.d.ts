@@ -39,6 +39,7 @@ import type * as sources_generic from "../sources/generic.js";
 import type * as sources_index from "../sources/index.js";
 import type * as sources_mlh from "../sources/mlh.js";
 import type * as sources_types from "../sources/types.js";
+import type * as taste from "../taste.js";
 
   /**
    * A utility for referencing Convex functions in your app's API.
@@ -79,6 +80,7 @@ import type * as sources_types from "../sources/types.js";
 "sources/index": typeof sources_index,
 "sources/mlh": typeof sources_mlh,
 "sources/types": typeof sources_types,
+"taste": typeof taste,
   }>;
   export declare const api: FilterApi<typeof fullApi, FunctionReference<any, "public">>;
   export declare const internal: FilterApi<typeof fullApi, FunctionReference<any, "internal">>;

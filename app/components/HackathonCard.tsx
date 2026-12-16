@@ -6,6 +6,7 @@ import { api } from "@/convex/_generated/api";
 import type { Doc } from "@/convex/_generated/dataModel";
 import { fitLevel, fitSummary } from "@/convex/lib/fit";
 import { buildIcs } from "@/convex/lib/ics";
+import { tasteDeltaLabel, type ReactionKind } from "@/convex/lib/taste";
 import { cardTags, siteLabel, type TagTone } from "@/lib/cards";
 import { countdown, shortDate } from "./hooks";
 import {
@@ -62,11 +63,17 @@ export function HackathonCard({
   isNew,
   now,
   index,
+  learning,
+  tasteDelta,
 }: {
   h: Doc<"hackathons">;
   isNew: boolean;
   now: number;
   index: number;
+  /** Radar is still learning from the visitor's latest reaction to this card. */
+  learning?: ReactionKind;
+  /** Points the latest taste update moved this card's score by. */
+  tasteDelta?: number;
 }) {
   const mutate = useMutation(api.hackathons.act);
   const visitorId = useVisitorId();
@@ -217,6 +224,22 @@ export function HackathonCard({
                   {status}
                 </span>
               )}
+              {learning && (
+                <span
+                  className="flex items-center gap-1.5 text-violet-300"
+                  title={
+                    learning === "clear"
+                      ? "Radar is removing this reaction from what it learned about you"
+                      : "Radar is learning from this reaction; similar hackathons re-score shortly"
+                  }
+                >
+                  <span className="relative flex h-1.5 w-1.5">
+                    <span className="ping-soft absolute inline-flex h-full w-full rounded-full bg-violet-300" />
+                    <span className="relative inline-flex h-1.5 w-1.5 rounded-full bg-violet-300" />
+                  </span>
+                  {learning === "clear" ? "Forgetting" : "Learning"}
+                </span>
+              )}
             </div>
             <h3 className="mt-1.5 line-clamp-2 text-[17px] leading-snug font-semibold text-zinc-50 sm:text-lg">
               <a
@@ -260,15 +283,27 @@ export function HackathonCard({
             <span className="text-coral"> But {fit.cons.join(", ")}.</span>
           )}
         </p>
-        {fit.taste && (
+        {(fit.taste || tasteDelta) && (
           <p
-            className={`mt-1.5 flex items-center gap-1.5 text-xs ${
-              fit.taste.positive ? "text-violet-300" : "text-mute"
+            className={`mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs ${
+              fit.taste?.positive ? "text-violet-300" : "text-mute"
             }`}
             title="Learned from your likes and dismissals with Supermemory"
           >
-            <span aria-hidden>✦</span>
-            {fit.taste.text}
+            {fit.taste && (
+              <span className="flex min-w-0 items-center gap-1.5">
+                <span aria-hidden>✦</span>
+                {fit.taste.text}
+              </span>
+            )}
+            {tasteDelta ? (
+              <span
+                key={tasteDelta}
+                className="taste-flash rounded-sm bg-violet-300/15 px-1.5 py-0.5 font-mono text-[11px] whitespace-nowrap text-violet-200"
+              >
+                {tasteDeltaLabel(tasteDelta, fit.taste?.text)}
+              </span>
+            ) : null}
           </p>
         )}
         {status === "dismissed" && h.dismissReason && (

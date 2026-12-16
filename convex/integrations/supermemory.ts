@@ -57,8 +57,21 @@ export async function rememberReaction(input: {
     supportingContext: SUPPORTING_CONTEXT,
     metadata: { kind: input.kind, hackathon: input.hackathonName },
     date: new Date().toISOString(),
+    // Optional: SUPERMEMORY_DREAMING=instant makes Supermemory extract
+    // memories (and so update the visitor's profile) within about a minute,
+    // at one extra billed operation per reaction. Unset keeps its default.
+    ...(process.env.SUPERMEMORY_DREAMING === "instant" ? { dreaming: "instant" as const } : {}),
   });
   return res.id;
+}
+
+/**
+ * Whether Supermemory has finished indexing a stored reaction, so a search
+ * can find it. One cheap read; it does not search.
+ */
+export async function reactionIndexed(visitorId: string, memoryId: string): Promise<boolean> {
+  const doc = await getClient().documents.get(namespaceFor(visitorId), memoryId);
+  return doc.system.status === "done";
 }
 
 const ALREADY_GONE = /not.?found|no such|does not exist|already (deleted|removed)|404/i;
