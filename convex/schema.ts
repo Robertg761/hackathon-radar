@@ -98,7 +98,11 @@ export default defineSchema({
     createdAt: v.number(),
     memoryId: v.optional(v.string()),
     memoryError: v.optional(v.string()),
-  }).index("by_hackathon", ["hackathonId"]),
+    // Set when the memory was removed again (the visitor undid or replaced it).
+    forgottenAt: v.optional(v.number()),
+  })
+    .index("by_hackathon", ["hackathonId"])
+    .index("by_visitor_hackathon", ["visitorId", "hackathonId"]),
 
   // "New since you last looked" marker, one row per visitor.
   viewerState: defineTable({
