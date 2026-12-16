@@ -327,14 +327,19 @@ export function HackathonCard({
           </dl>
 
           {tags.length > 0 && (
-            <ul className="mt-3 flex flex-wrap gap-1.5">
+            <ul className="mt-3 flex gap-1.5 overflow-hidden @[26rem]:flex-wrap @[26rem]:overflow-visible">
               {tags.map((t, i) => (
-                // Narrow cards keep to one row of tags: four at most.
+                // Narrow cards keep to one row of tags: four at most, and
+                // the fourth shortens to fit.
                 <li
                   key={t.label}
                   title={t.label}
                   className={`tag max-w-full ${TAG_TONE[t.tone]} ${
-                    i >= 4 ? "hidden @[26rem]:inline-flex" : ""
+                    i < 3
+                      ? "shrink-0 @[26rem]:shrink"
+                      : i === 3
+                        ? "min-w-0"
+                        : "hidden min-w-0 @[26rem]:inline-flex"
                   }`}
                 >
                   <span className="truncate">{t.label}</span>
