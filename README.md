@@ -6,6 +6,10 @@
 
 Built for [Build Break](https://buildbreak.sh) by a self-taught developer.
 
+![Hackathon Radar cards: fit score, plain-language verdict, prize, countdown and actions](docs/screenshot.png)
+
+<sub>Cards for real listings the radar found, scored with the default preferences.</sub>
+
 ## The 30-second tour
 
 1. **Open the site.** Listings from Devpost, MLH, Luma, Devfolio, DoraHacks and lablab.ai have already been scraped by [Firecrawl](https://firecrawl.dev), cleaned into one record, deduped across sites, and ranked for fit.
