@@ -340,8 +340,17 @@ function ScoreRing({ score }: { score: number }) {
   );
 }
 
+const SITE_LABELS: Record<string, string> = {
+  devpost: "Devpost",
+  mlh: "MLH",
+  luma: "Luma",
+  devfolio: "Devfolio",
+  dorahacks: "DoraHacks",
+  starfield: "lablab.ai",
+};
+
 function siteLabel(site: string) {
-  return site === "devpost" ? "Devpost" : site === "mlh" ? "MLH" : site === "luma" ? "Luma" : site;
+  return SITE_LABELS[site] ?? site;
 }
 
 function formatMoney(n: number) {

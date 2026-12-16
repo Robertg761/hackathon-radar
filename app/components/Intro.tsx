@@ -8,7 +8,7 @@ const STEPS = [
   {
     n: "1",
     title: "Scans the web for you",
-    body: "Firecrawl reads Devpost and MLH on a schedule and turns every listing into one clean record. Duplicates across sites merge into one.",
+    body: "Firecrawl reads Devpost, MLH, Luma, Devfolio, DoraHacks and lablab.ai on a schedule and turns every listing into one clean record. Duplicates across sites merge into one.",
   },
   {
     n: "2",

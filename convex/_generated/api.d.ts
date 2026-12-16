@@ -26,6 +26,7 @@ import type * as scrape from "../scrape.js";
 import type * as scrapeState from "../scrapeState.js";
 import type * as sources_detail from "../sources/detail.js";
 import type * as sources_devpost from "../sources/devpost.js";
+import type * as sources_generic from "../sources/generic.js";
 import type * as sources_index from "../sources/index.js";
 import type * as sources_mlh from "../sources/mlh.js";
 import type * as sources_types from "../sources/types.js";
@@ -56,6 +57,7 @@ import type * as sources_types from "../sources/types.js";
 "scrapeState": typeof scrapeState,
 "sources/detail": typeof sources_detail,
 "sources/devpost": typeof sources_devpost,
+"sources/generic": typeof sources_generic,
 "sources/index": typeof sources_index,
 "sources/mlh": typeof sources_mlh,
 "sources/types": typeof sources_types,
