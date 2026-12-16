@@ -13,7 +13,7 @@
 - **Auth:** none
 - **AI models:** none
 - **Started:** 2026-12-15T04:09:52Z
-- **Last updated:** 2026-12-16T01:42:00Z
+- **Last updated:** 2026-12-16T02:10:08Z
 
 ## Partner evidence
 
@@ -98,4 +98,15 @@ Added a deadline calendar. Each card can download its deadline as an .ics event,
 and each visitor can subscribe Google, Apple or Outlook to a private feed of their
 liked and entered hackathons, with a reminder a day before. The feed is a Convex
 HTTP route keyed by a random token, so it updates as listings change (`convex/lib/ics.ts`, `convex/calendar.ts`, `app/components/Sidebar.tsx`).
+
+### 2026-12-16 - 9bf4c6c
+Checked all 101 open listings from the six sources: no duplicates or junk, and events
+listed on more than one site merge into one card. Added `?all=1` to the status route
+for this audit and a screenshot of real cards to the README (`convex/http.ts`, `docs/screenshot.png`).
+
+### 2026-12-16 - df8a6ca
+Polished phones: long titles wrap and card actions stack on narrow screens. Added
+friendly error screens with a retry button that report to Sentry, more unit tests
+(fit bands, visitor ids, Canada detection, calendar line folding; 20 in total), and a
+GitHub Actions workflow that runs lint, typecheck and tests on every push (`app/components/HackathonCard.tsx`, `app/error.tsx`, `tests/misc.test.ts`, `.github/workflows/ci.yml`).
 

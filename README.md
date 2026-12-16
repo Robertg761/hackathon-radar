@@ -1,5 +1,7 @@
 # Hackathon Radar
 
+[![CI](https://github.com/Robertg761/hackathon-radar/actions/workflows/ci.yml/badge.svg)](https://github.com/Robertg761/hackathon-radar/actions/workflows/ci.yml)
+
 **Stop scrolling hackathon lists. Hackathon Radar finds the ones that fit you, explains why, and shows new matches live.**
 
 **Try it:** https://hackathon-radar-six.vercel.app (no login)
