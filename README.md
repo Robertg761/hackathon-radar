@@ -8,11 +8,18 @@
 
 Built for [Build Break](https://buildbreak.sh) by a self-taught developer.
 
-![Hackathon Radar cards: fit score, plain-language verdict, prize, countdown and actions](docs/screenshot.png)
+![Hackathon Radar: a live radar scope plots every open hackathon by fit and time left](docs/hero.jpg)
 
-<sub>Cards for real listings the radar found, scored with the default preferences.</sub>
+<table><tr>
+<td width="68%"><img src="docs/screenshot.jpg" alt="Match cards: fit score, plain-language verdict, prize, close date, time left and actions" /></td>
+<td width="32%"><img src="docs/mobile.jpg" alt="The radar on a phone" /></td>
+</tr></table>
+
+<sub>Rendered with <code>npm run dev:mock</code>, which uses real listings the radar found, scored with the default preferences.</sub>
 
 ## The 30-second tour
+
+0. **Read the radar.** Every open match is a blip: the closer to the center, the better the fit; clockwise means more time before the deadline. Blips flare as the beam passes, new ones ripple, and clicking one jumps to its card.
 
 1. **Open the site.** Listings from Devpost, MLH, Luma, Devfolio, DoraHacks and lablab.ai have already been scraped by [Firecrawl](https://firecrawl.dev), cleaned into one record, deduped across sites, and ranked for fit.
 2. **Read the verdict** on any card ("Great fit: online, $25k in prizes, open to Canada. But must build on X."), then tap **Why this score**. Every point is explained: online (+25), open to Canada (+15), locked to a sponsor's platform (−35), $25k in prizes (+24), 18 days to build (+10).

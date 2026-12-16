@@ -13,7 +13,7 @@
 - **Auth:** none
 - **AI models:** none
 - **Started:** 2026-12-15T04:09:52Z
-- **Last updated:** 2026-12-16T02:10:08Z
+- **Last updated:** 2026-12-16T04:20:40Z
 
 ## Partner evidence
 
@@ -109,4 +109,13 @@ Polished phones: long titles wrap and card actions stack on narrow screens. Adde
 friendly error screens with a retry button that report to Sentry, more unit tests
 (fit bands, visitor ids, Canada detection, calendar line folding; 20 in total), and a
 GitHub Actions workflow that runs lint, typecheck and tests on every push (`app/components/HackathonCard.tsx`, `app/error.tsx`, `tests/misc.test.ts`, `.github/workflows/ci.yml`).
+
+### 2026-12-16 - 84182eb
+Gave the app a distinctive look: a radar instrument panel. A live radar scope in the
+hero plots every match by fit (distance from center) and time left (angle); blips flare
+as the beam sweeps, new ones ripple, and clicking one jumps to its card. Bold display
+type, phosphor green on a grid field, HUD-style labels, cards with a fit-colored edge
+and prize, close date and time-left readouts, a toast when a match arrives live, and
+phone layout fixes. Added `npm run dev:mock` to preview the UI with sample data and no
+backend (`app/components/RadarScope.tsx`, `app/page.tsx`, `app/components/HackathonCard.tsx`, `app/globals.css`, `dev/mock-convex.tsx`).
 
