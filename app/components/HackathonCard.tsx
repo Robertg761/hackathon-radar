@@ -1,12 +1,23 @@
 "use client";
 
 import { useMutation } from "convex/react";
-import { useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { api } from "@/convex/_generated/api";
 import type { Doc } from "@/convex/_generated/dataModel";
 import { fitLevel, fitSummary } from "@/convex/lib/fit";
 import { buildIcs } from "@/convex/lib/ics";
+import { cardTags, type TagTone } from "@/lib/cards";
 import { countdown, shortDate } from "./hooks";
+import {
+  ArrowOutIcon,
+  CalendarIcon,
+  CheckIcon,
+  ChevronIcon,
+  HeartIcon,
+  UndoIcon,
+  XIcon,
+} from "./icons";
+import { useToast } from "./Toasts";
 import { useVisitorId } from "./visitor";
 
 const QUICK_REASONS = [
@@ -17,11 +28,33 @@ const QUICK_REASONS = [
   "Not eligible",
 ];
 
+type Status = "liked" | "entered" | "dismissed";
+type Kind = "like" | "dismiss" | "entered" | "clear";
+
+const KIND_FOR: Record<Status, Kind> = {
+  liked: "like",
+  entered: "entered",
+  dismissed: "dismiss",
+};
+
 const toneClass = {
   good: "text-signal",
   warn: "text-amber",
   bad: "text-coral",
-  muted: "text-zinc-500",
+  muted: "text-mute",
+};
+
+const TAG_TONE: Record<TagTone, string> = {
+  good: "border-signal/30 bg-signal/[0.06] text-signal",
+  bad: "border-coral/35 bg-coral/[0.06] text-coral",
+  neutral: "text-zinc-300",
+  theme: "border-transparent bg-white/[0.06] text-zinc-300",
+};
+
+const STATUS_PILL: Record<Status, string> = {
+  liked: "bg-signal/10 text-signal",
+  entered: "bg-sky/10 text-sky",
+  dismissed: "bg-coral/10 text-coral",
 };
 
 export function HackathonCard({
@@ -37,117 +70,167 @@ export function HackathonCard({
 }) {
   const mutate = useMutation(api.hackathons.act);
   const visitorId = useVisitorId();
-  const act = (a: {
-    id: Doc<"hackathons">["_id"];
-    kind: "like" | "dismiss" | "entered" | "clear";
-    reason?: string;
-  }) => (visitorId ? mutate({ ...a, visitorId }) : Promise.resolve());
+  const toast = useToast();
+  const whyId = useId();
   const [dismissing, setDismissing] = useState(false);
   const [reason, setReason] = useState("");
   const [showWhy, setShowWhy] = useState(false);
+  // The pressed state shows at once; the server confirms a moment later.
+  const [pending, setPending] = useState<Status | "none" | null>(null);
+  const dismissButton = useRef<HTMLButtonElement>(null);
   const cd = countdown(h.deadlineAt, now);
 
-  const badges: { label: string; tone: "good" | "bad" | "muted" }[] = [];
-  if (h.format === "online") badges.push({ label: "Online", tone: "good" });
-  else if (h.format === "hybrid")
-    badges.push({ label: "Hybrid", tone: "muted" });
-  else if (h.format === "in_person")
-    badges.push({ label: h.location ?? "In person", tone: "bad" });
-  if (h.canadaEligible === "yes")
-    badges.push({ label: "Open to Canada", tone: "good" });
-  if (h.canadaEligible === "no")
-    badges.push({ label: "Not open to Canada", tone: "bad" });
-  if (h.requiredPlatform)
-    badges.push({ label: `Requires ${h.requiredPlatform}`, tone: "bad" });
-  else if (h.openEnded === "yes")
-    badges.push({ label: "Open-ended", tone: "good" });
-  if (h.teamRules) badges.push({ label: h.teamRules, tone: "muted" });
+  const serverStatus = h.myStatus as Status | undefined;
+  const status =
+    pending === null ? serverStatus : pending === "none" ? undefined : pending;
 
+  const send = async (kind: Kind, why?: string) => {
+    if (!visitorId) return;
+    setPending(kind === "clear" ? "none" : STATUS_AFTER[kind]);
+    try {
+      await mutate({ id: h._id, kind, reason: why, visitorId });
+    } finally {
+      setPending(null);
+    }
+  };
+
+  /** Change this card's status, confirm it in a toast, and offer Undo. */
+  const act = async (kind: Kind, why?: string) => {
+    const before = status;
+    try {
+      await send(kind, why);
+    } catch {
+      toast({
+        key: `act-${h._id}`,
+        tone: "coral",
+        label: "Couldn't save that",
+        text: "Check your connection and try again.",
+      });
+      return;
+    }
+    const undo = () =>
+      void mutateUndo(before ? KIND_FOR[before] : "clear").catch(() => {});
+    const mutateUndo = (k: Kind) =>
+      visitorId
+        ? mutate({ id: h._id, kind: k, visitorId })
+        : Promise.resolve(null);
+    const copy = feedback(kind, before, h.name);
+    toast({
+      key: `act-${h._id}`,
+      ...copy,
+      action: { label: "Undo", run: undo },
+    });
+  };
+
+  const tags = cardTags(h);
   const sites = [...new Set(h.sources.map((s) => s.site))];
   const fit = fitSummary(h.score, h.scoreReasons);
+  const color = LEVEL_COLOR[fit.level];
 
   const daysLeft =
     h.deadlineAt && now
       ? Math.max(0, (h.deadlineAt - now) / 86_400_000)
       : undefined;
 
+  const closeDismiss = () => {
+    setDismissing(false);
+    setReason("");
+    // Hand focus back to the button that opened the panel.
+    setTimeout(() => dismissButton.current?.focus(), 0);
+  };
+
   return (
     <article
-      className={`card-in brackets brackets-r group relative flex flex-col overflow-hidden rounded-md border bg-panel/85 transition hover:bg-panel ${
-        isNew ? "border-signal/45" : "border-line hover:border-zinc-700"
-      }`}
+      aria-label={`${h.name}. ${fit.label}, score ${h.score}.`}
+      className={`card-in brackets brackets-r group @container relative flex h-full flex-col overflow-hidden rounded-md border bg-panel/85 transition-colors hover:bg-panel ${
+        isNew ? "border-signal/45" : "border-line hover:border-edge"
+      } ${dismissing ? "min-h-[21rem]" : ""}`}
       style={{
         animationDelay: `${Math.min(index, 12) * 35}ms`,
-        ["--bracket" as string]: LEVEL_COLOR[fit.level],
+        ["--bracket" as string]: color,
       }}
     >
       {isNew && <span aria-hidden className="scan-line" />}
       <span
         aria-hidden
         className="absolute inset-y-0 left-0 w-[3px]"
-        style={{
-          background: LEVEL_COLOR[fit.level],
-          boxShadow: `0 0 14px ${LEVEL_COLOR[fit.level]}`,
-        }}
+        style={{ background: color, boxShadow: `0 0 14px ${color}` }}
       />
-      <div className="flex flex-col p-5 pl-6">
-        <div className="absolute top-4 right-4">
-          <ScoreRing score={h.score} label={fit.label} />
+      {/* While the dismiss panel covers the card, nothing under it can be
+          focused or clicked. */}
+      <div
+        inert={dismissing}
+        className="flex flex-1 flex-col p-4 pl-5 sm:p-5 sm:pl-6"
+      >
+        <div className="flex items-start gap-3">
+          <div className="min-w-0 flex-1">
+            <div className="hud flex flex-wrap items-center gap-x-2 gap-y-1 text-mute">
+              <span className="text-faint">
+                #{String(index + 1).padStart(2, "0")}
+              </span>
+              <span className="truncate">
+                {sites.map(siteLabel).join(" + ")}
+              </span>
+              {isNew && (
+                <span className="flex items-center gap-1.5 text-signal">
+                  <span className="h-1.5 w-1.5 rounded-full bg-signal shadow-[0_0_8px_#5cffb0]" />
+                  New
+                </span>
+              )}
+              {status && (
+                <span
+                  className={`rounded-sm px-1.5 py-0.5 ${STATUS_PILL[status]}`}
+                >
+                  {status}
+                </span>
+              )}
+            </div>
+            <h3 className="mt-1.5 line-clamp-2 text-[17px] leading-snug font-semibold text-zinc-50 sm:text-lg">
+              <a
+                href={h.url}
+                target="_blank"
+                rel="noreferrer"
+                title={h.name}
+                className="decoration-signal/60 underline-offset-4 hover:underline"
+              >
+                {h.name}
+              </a>
+            </h3>
+            {(h.organizer || (h.format !== "online" && h.location)) && (
+              <p className="mt-0.5 truncate text-xs text-mute">
+                {[
+                  h.organizer && `by ${h.organizer}`,
+                  h.format !== "online" && h.location,
+                ]
+                  .filter(Boolean)
+                  .join(" · ")}
+              </p>
+            )}
+          </div>
+          <ScoreRing
+            score={h.score}
+            label={fit.label}
+            open={showWhy}
+            controls={whyId}
+            onToggle={() => setShowWhy((s) => !s)}
+          />
         </div>
-        <div className="hud flex flex-wrap items-center gap-x-2 gap-y-1 pr-16 text-zinc-500">
-          <span className="text-zinc-600">
-            #{String(index + 1).padStart(2, "0")}
-          </span>
-          <span className="truncate">
-            via {sites.map(siteLabel).join(" + ")}
-          </span>
-          {isNew && (
-            <span className="flex items-center gap-1.5 text-signal">
-              <span className="h-1.5 w-1.5 rounded-full bg-signal shadow-[0_0_8px_#5cffb0]" />
-              New
-            </span>
-          )}
-          {h.myStatus && (
-            <span className="rounded-sm bg-sky/10 px-1.5 py-0.5 text-sky">
-              {h.myStatus}
-            </span>
-          )}
-        </div>
-        <h3
-          className="mt-2 line-clamp-2 pr-16 text-lg leading-snug font-semibold text-zinc-50"
-          title={h.name}
-        >
-          {h.name}
-        </h3>
-        {(h.organizer || (h.format !== "online" && h.location)) && (
-          <p className="mt-0.5 truncate pr-16 text-xs text-zinc-500">
-            {[
-              h.organizer && `by ${h.organizer}`,
-              h.format !== "online" && h.location,
-            ]
-              .filter(Boolean)
-              .join(" · ")}
-          </p>
-        )}
 
         <p className="mt-3 text-sm leading-snug">
-          <span
-            className="font-semibold"
-            style={{ color: LEVEL_COLOR[fit.level] }}
-          >
+          <span className="font-semibold" style={{ color }}>
             {fit.label}
           </span>
           {fit.pros.length > 0 && (
-            <span className="text-zinc-300">: {fit.pros.join(", ")}.</span>
+            <span className="text-zinc-200">: {fit.pros.join(", ")}.</span>
           )}
           {fit.cons.length > 0 && (
-            <span className="text-coral/90"> But {fit.cons.join(", ")}.</span>
+            <span className="text-coral"> But {fit.cons.join(", ")}.</span>
           )}
         </p>
         {fit.taste && (
           <p
             className={`mt-1.5 flex items-center gap-1.5 text-xs ${
-              fit.taste.positive ? "text-violet-300" : "text-zinc-500"
+              fit.taste.positive ? "text-violet-300" : "text-mute"
             }`}
             title="Learned from your likes and dismissals with Supermemory"
           >
@@ -156,215 +239,355 @@ export function HackathonCard({
           </p>
         )}
         {h.tagline && (
-          <p className="mt-2 line-clamp-2 text-sm text-zinc-400">{h.tagline}</p>
+          <p className="mt-2 hidden text-sm text-mute sm:line-clamp-2">
+            {h.tagline}
+          </p>
         )}
 
-        <dl className="mt-4 grid grid-cols-3 border-y border-line/80 py-2.5">
-          <div>
-            <dt className="hud text-zinc-600">Prizes</dt>
-            <dd className="mt-0.5 font-mono text-base font-semibold text-zinc-50">
-              {h.prizeTotalUsd ? formatMoney(h.prizeTotalUsd) : "—"}
-            </dd>
-          </div>
-          <div>
-            <dt className="hud text-zinc-600">Closes</dt>
-            <dd className="mt-0.5 font-mono text-base font-semibold text-zinc-200">
-              {h.deadlineAt ? shortDate(h.deadlineAt) : "—"}
-            </dd>
-          </div>
-          <div>
-            <dt className="hud text-zinc-600">Time left</dt>
-            <dd
-              className={`mt-0.5 font-mono text-base font-semibold ${toneClass[cd.tone]}`}
-            >
-              {daysLeft === undefined
-                ? "—"
-                : daysLeft >= 1
-                  ? `${Math.floor(daysLeft)}d ${Math.floor((daysLeft % 1) * 24)}h`
-                  : cd.text.replace(" left", "")}
-            </dd>
-          </div>
-          {daysLeft !== undefined && (
-            <div className="col-span-3 mt-2.5 h-[3px] overflow-hidden rounded-full bg-line">
-              <div
-                className="h-full rounded-full"
-                style={{
-                  width: `${Math.max(3, Math.min(100, (daysLeft / 45) * 100))}%`,
-                  background:
-                    cd.tone === "good"
-                      ? "#5cffb0"
-                      : cd.tone === "warn"
-                        ? "#ffb547"
-                        : "#ff6b7d",
-                }}
-              />
+        {/* Everything below is pinned to the bottom, so the figures and the
+            action row line up across cards in the same row. */}
+        <div className="mt-auto pt-3 sm:pt-4">
+          <dl className="grid grid-cols-3 gap-x-2 border-y border-line py-2.5">
+            <div>
+              <dt className="hud text-faint">Prizes</dt>
+              <dd className="mt-0.5 font-mono text-[15px] font-semibold text-zinc-50 sm:text-base">
+                {h.prizeTotalUsd ? formatMoney(h.prizeTotalUsd) : "—"}
+              </dd>
             </div>
-          )}
-        </dl>
-
-        <div className="mt-3 flex flex-wrap gap-1.5">
-          {badges.map((b) => (
-            <span
-              key={b.label}
-              className={`rounded-sm border px-1.5 py-0.5 text-[11px] ${
-                b.tone === "good"
-                  ? "border-signal/25 text-signal/90"
-                  : b.tone === "bad"
-                    ? "border-coral/30 text-coral"
-                    : "border-line text-zinc-400"
-              }`}
-            >
-              {b.label}
-            </span>
-          ))}
-          {h.themes.slice(0, 3).map((t) => (
-            <span
-              key={t}
-              className="rounded-sm bg-white/[0.04] px-1.5 py-0.5 text-[11px] text-zinc-400"
-            >
-              {t}
-            </span>
-          ))}
-        </div>
-
-        {showWhy && (
-          <ul className="mt-3 grid gap-1 rounded-sm bg-black/30 p-3 text-xs">
-            {h.scoreReasons.map((r) => (
-              <li key={r.label} className="flex justify-between gap-3">
-                <span className="text-zinc-300">{r.label}</span>
-                <span
-                  className={`font-mono ${r.points >= 0 ? "text-signal" : "text-coral"}`}
-                >
-                  {r.points > 0 ? "+" : ""}
-                  {r.points}
-                </span>
-              </li>
-            ))}
-            <li className="mt-1 flex justify-between gap-3 border-t border-line pt-1.5">
-              <span className="text-zinc-500">Base 50, total</span>
-              <span className="font-mono text-zinc-100">{h.score}</span>
-            </li>
-            {!h.enrichedAt && (
-              <li className="text-zinc-500">
-                Rules page not read yet; eligibility may change.
-              </li>
+            <div>
+              <dt className="hud text-faint">Closes</dt>
+              <dd className="mt-0.5 font-mono text-[15px] font-semibold text-zinc-200 sm:text-base">
+                {h.deadlineAt ? shortDate(h.deadlineAt) : "—"}
+              </dd>
+            </div>
+            <div>
+              <dt className="hud text-faint">Time left</dt>
+              <dd
+                className={`mt-0.5 font-mono text-[15px] font-semibold sm:text-base ${toneClass[cd.tone]}`}
+              >
+                {daysLeft === undefined
+                  ? "—"
+                  : daysLeft >= 1
+                    ? `${Math.floor(daysLeft)}d ${Math.floor((daysLeft % 1) * 24)}h`
+                    : cd.text.replace(" left", "")}
+              </dd>
+            </div>
+            {daysLeft !== undefined && (
+              <div
+                aria-hidden
+                className="col-span-3 mt-2.5 h-[3px] overflow-hidden rounded-full bg-line"
+              >
+                <div
+                  className="h-full rounded-full"
+                  style={{
+                    width: `${Math.max(3, Math.min(100, (daysLeft / 45) * 100))}%`,
+                    background:
+                      cd.tone === "good"
+                        ? "#5cffb0"
+                        : cd.tone === "warn"
+                          ? "#ffb547"
+                          : "#ff6b7d",
+                  }}
+                />
+              </div>
             )}
-          </ul>
-        )}
+          </dl>
 
-        <div className="mt-4 flex flex-wrap items-center gap-2">
-          <button
-            onClick={() => setShowWhy((s) => !s)}
-            className="hud mr-auto w-full py-1 text-left text-zinc-500 transition hover:text-signal min-[460px]:w-auto"
-          >
-            {showWhy ? "− Hide score" : "+ Why this score"}
-          </button>
-          {h.deadlineAt && (
-            <IconButton
-              label="Add deadline to calendar"
-              onClick={() => downloadIcs(h)}
-            >
-              <CalendarIcon />
-            </IconButton>
+          {tags.length > 0 && (
+            <ul className="mt-3 flex flex-wrap gap-1.5">
+              {tags.map((t, i) => (
+                // Narrow cards keep to one row of tags: four at most.
+                <li
+                  key={t.label}
+                  title={t.label}
+                  className={`tag max-w-full ${TAG_TONE[t.tone]} ${
+                    i >= 4 ? "hidden @[26rem]:inline-flex" : ""
+                  }`}
+                >
+                  <span className="truncate">{t.label}</span>
+                </li>
+              ))}
+            </ul>
           )}
-          <IconButton
-            label={h.myStatus === "liked" ? "Unlike" : "Like"}
-            active={h.myStatus === "liked"}
-            onClick={() =>
-              act({
-                id: h._id,
-                kind: h.myStatus === "liked" ? "clear" : "like",
-              })
-            }
-          >
-            ♥
-          </IconButton>
-          <IconButton
-            label={h.myStatus === "entered" ? "Unmark entered" : "Mark entered"}
-            active={h.myStatus === "entered"}
-            onClick={() =>
-              act({
-                id: h._id,
-                kind: h.myStatus === "entered" ? "clear" : "entered",
-              })
-            }
-          >
-            ✓
-          </IconButton>
-          <IconButton
-            label={h.myStatus === "dismissed" ? "Restore" : "Dismiss"}
-            active={h.myStatus === "dismissed"}
-            onClick={() =>
-              h.myStatus === "dismissed"
-                ? act({ id: h._id, kind: "clear" })
-                : setDismissing(true)
-            }
-          >
-            ✕
-          </IconButton>
-          <a
-            href={h.url}
-            target="_blank"
-            rel="noreferrer"
-            className="ml-auto rounded-md bg-zinc-100 px-3 py-1.5 font-display text-[11px] font-bold tracking-wide text-ink transition hover:bg-signal"
-          >
-            OPEN ↗
-          </a>
+
+          {showWhy && (
+            <ScoreBreakdown
+              id={whyId}
+              score={h.score}
+              reasons={h.scoreReasons}
+              enriched={Boolean(h.enrichedAt)}
+            />
+          )}
+
+          <div className="mt-3 flex items-center gap-1.5 sm:mt-4">
+            <button
+              type="button"
+              onClick={() => setShowWhy((s) => !s)}
+              aria-expanded={showWhy}
+              aria-controls={whyId}
+              className="hud mr-auto hidden items-center gap-1.5 rounded-sm py-2 tracking-[0.08em] whitespace-nowrap text-mute transition hover:text-signal @[26rem]:flex"
+            >
+              <ChevronIcon
+                className={`h-3 w-3 transition-transform ${showWhy ? "rotate-180" : ""}`}
+              />
+              {showWhy ? "Hide score" : "Why this score"}
+            </button>
+            {h.deadlineAt && (
+              <IconButton
+                label="Add deadline to calendar"
+                onClick={() => {
+                  downloadIcs(h);
+                  toast({
+                    key: `ics-${h._id}`,
+                    tone: "neutral",
+                    label: "Calendar file saved",
+                    text: `Open the download to add the ${h.name} deadline.`,
+                  });
+                }}
+              >
+                <CalendarIcon />
+              </IconButton>
+            )}
+            <IconButton
+              label={status === "liked" ? "Liked. Remove like" : "Like"}
+              tip={status === "liked" ? "Unlike" : "Like"}
+              tone="signal"
+              active={status === "liked"}
+              onClick={() => act(status === "liked" ? "clear" : "like")}
+            >
+              <HeartIcon filled={status === "liked"} />
+            </IconButton>
+            <IconButton
+              label={
+                status === "entered" ? "Entered. Unmark entered" : "Mark entered"
+              }
+              tip={status === "entered" ? "Unmark entered" : "I entered this"}
+              tone="sky"
+              active={status === "entered"}
+              onClick={() => act(status === "entered" ? "clear" : "entered")}
+            >
+              <CheckIcon />
+            </IconButton>
+            <IconButton
+              ref={dismissButton}
+              label={status === "dismissed" ? "Dismissed. Restore" : "Dismiss"}
+              tip={status === "dismissed" ? "Restore to matches" : "Dismiss"}
+              tone="coral"
+              active={status === "dismissed"}
+              onClick={() =>
+                status === "dismissed" ? act("clear") : setDismissing(true)
+              }
+            >
+              {status === "dismissed" ? <UndoIcon /> : <XIcon />}
+            </IconButton>
+            <a
+              href={h.url}
+              target="_blank"
+              rel="noreferrer"
+              aria-label={`Open ${h.name} in a new tab`}
+              className="ml-auto inline-flex h-10 items-center gap-1 rounded-md bg-zinc-100 pr-2.5 pl-3.5 font-display text-[11px] font-bold tracking-wide text-ink transition hover:bg-signal active:translate-y-px @[26rem]:ml-0.5"
+            >
+              OPEN
+              <ArrowOutIcon className="h-3.5 w-3.5" />
+            </a>
+          </div>
         </div>
       </div>
 
       {dismissing && (
-        <div className="absolute inset-0 z-10 flex flex-col bg-ink/95 p-5 pl-6 backdrop-blur-sm">
-          <p className="text-sm font-medium">Why dismiss {h.name}?</p>
-          <p className="text-xs text-zinc-500">
-            Optional. Radar remembers this to learn your taste.
-          </p>
-          <div className="mt-3 flex flex-wrap gap-1.5">
-            {QUICK_REASONS.map((r) => (
-              <button
-                key={r}
-                onClick={() => setReason(r)}
-                className={`rounded-md border px-2 py-1 text-xs ${
-                  reason === r
-                    ? "border-signal text-signal"
-                    : "border-zinc-700 text-zinc-400 hover:border-zinc-500"
-                }`}
-              >
-                {r}
-              </button>
-            ))}
-          </div>
-          <input
-            value={reason}
-            onChange={(e) => setReason(e.target.value)}
-            placeholder="Or write your own reason"
-            maxLength={300}
-            className="mt-3 rounded-md border border-line bg-black/40 px-3 py-2 text-sm outline-none focus:border-zinc-500"
-          />
-          <div className="mt-auto flex justify-end gap-2 pt-3">
-            <button
-              onClick={() => setDismissing(false)}
-              className="px-3 py-1.5 text-xs text-zinc-400 hover:text-zinc-200"
-            >
-              Cancel
-            </button>
-            <button
-              onClick={async () => {
-                await act({
-                  id: h._id,
-                  kind: "dismiss",
-                  reason: reason || undefined,
-                });
-                setDismissing(false);
-              }}
-              className="rounded-md bg-coral px-3 py-1.5 text-xs font-semibold text-ink hover:brightness-110"
-            >
-              Dismiss
-            </button>
-          </div>
-        </div>
+        <DismissPanel
+          name={h.name}
+          reason={reason}
+          setReason={setReason}
+          onCancel={closeDismiss}
+          onConfirm={async () => {
+            setDismissing(false);
+            await act("dismiss", reason.trim() || undefined);
+            setReason("");
+          }}
+        />
       )}
     </article>
+  );
+}
+
+const STATUS_AFTER: Record<Exclude<Kind, "clear">, Status> = {
+  like: "liked",
+  entered: "entered",
+  dismiss: "dismissed",
+};
+
+/** Toast copy for an action, given what the card's status was before. */
+function feedback(kind: Kind, before: Status | undefined, name: string) {
+  switch (kind) {
+    case "like":
+      return {
+        tone: "signal" as const,
+        label: "Liked",
+        text: `${name} is saved under Liked. Radar learns from this.`,
+      };
+    case "entered":
+      return {
+        tone: "sky" as const,
+        label: "Marked as entered",
+        text: `${name} is now tracked under Entered.`,
+      };
+    case "dismiss":
+      return {
+        tone: "coral" as const,
+        label: "Dismissed",
+        text: `${name} is hidden from your matches.`,
+      };
+    case "clear":
+      return {
+        tone: "neutral" as const,
+        label:
+          before === "dismissed"
+            ? "Restored"
+            : before === "entered"
+              ? "No longer marked entered"
+              : "Like removed",
+        text:
+          before === "dismissed"
+            ? `${name} is back in your matches.`
+            : name,
+      };
+  }
+}
+
+function DismissPanel({
+  name,
+  reason,
+  setReason,
+  onCancel,
+  onConfirm,
+}: {
+  name: string;
+  reason: string;
+  setReason: (r: string) => void;
+  onCancel: () => void;
+  onConfirm: () => void;
+}) {
+  const titleId = useId();
+  const first = useRef<HTMLButtonElement>(null);
+  useEffect(() => first.current?.focus(), []);
+  return (
+    <div
+      role="dialog"
+      aria-labelledby={titleId}
+      onKeyDown={(e) => {
+        if (e.key === "Escape") onCancel();
+      }}
+      className="reveal absolute inset-0 z-10 flex flex-col overflow-y-auto bg-ink/[0.97] p-4 pl-5 backdrop-blur-sm sm:p-5 sm:pl-6"
+    >
+      <p id={titleId} className="line-clamp-2 text-sm font-medium text-zinc-50">
+        Why dismiss {name}?
+      </p>
+      <p className="mt-0.5 text-xs text-mute">
+        Optional. Radar remembers the reason to learn your taste.
+      </p>
+      <div className="mt-3 flex flex-wrap gap-1.5">
+        {QUICK_REASONS.map((r, i) => (
+          <button
+            key={r}
+            ref={i === 0 ? first : undefined}
+            type="button"
+            aria-pressed={reason === r}
+            onClick={() => setReason(reason === r ? "" : r)}
+            className={`rounded-md border px-2.5 py-1.5 text-xs transition ${
+              reason === r
+                ? "border-signal/70 bg-signal/10 text-signal"
+                : "border-edge text-zinc-300 hover:border-zinc-500 hover:text-zinc-50"
+            }`}
+          >
+            {r}
+          </button>
+        ))}
+      </div>
+      <input
+        value={reason}
+        onChange={(e) => setReason(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === "Enter") onConfirm();
+        }}
+        aria-label="Your own reason"
+        placeholder="Or write your own reason"
+        maxLength={300}
+        className="field mt-3 shrink-0"
+      />
+      <div className="mt-auto flex justify-end gap-2 pt-3">
+        <button type="button" onClick={onCancel} className="btn btn-quiet btn-sm text-sm">
+          Cancel
+        </button>
+        <button
+          type="button"
+          onClick={onConfirm}
+          className="btn btn-sm border-transparent bg-coral text-sm font-semibold text-ink hover:border-transparent hover:text-ink hover:brightness-110"
+        >
+          {reason.trim() ? "Dismiss" : "Dismiss without a reason"}
+        </button>
+      </div>
+    </div>
+  );
+}
+
+function ScoreBreakdown({
+  id,
+  score,
+  reasons,
+  enriched,
+}: {
+  id: string;
+  score: number;
+  reasons: { label: string; points: number }[];
+  enriched: boolean;
+}) {
+  const max = Math.max(1, ...reasons.map((r) => Math.abs(r.points)));
+  return (
+    <div
+      id={id}
+      className="reveal mt-3 rounded-md border border-line bg-black/35 p-3 text-xs"
+    >
+      <p className="hud flex justify-between text-faint">
+        <span>Score breakdown</span>
+        <span>Points</span>
+      </p>
+      <ul className="mt-2 grid gap-1.5">
+        <li className="flex items-center justify-between gap-3 text-mute">
+          <span>Every hackathon starts at</span>
+          <span className="font-mono">50</span>
+        </li>
+        {reasons.map((r) => (
+          <li key={r.label} className="flex items-center gap-3">
+            <span className="min-w-0 flex-1 text-zinc-200">{r.label}</span>
+            <span
+              aria-hidden
+              className="hidden h-1 w-14 shrink-0 overflow-hidden rounded-full bg-line min-[380px]:block"
+            >
+              <span
+                className={`block h-full rounded-full ${r.points >= 0 ? "bg-signal" : "bg-coral"}`}
+                style={{ width: `${(Math.abs(r.points) / max) * 100}%` }}
+              />
+            </span>
+            <span
+              className={`w-8 shrink-0 text-right font-mono ${r.points >= 0 ? "text-signal" : "text-coral"}`}
+            >
+              {r.points > 0 ? "+" : r.points < 0 ? "−" : ""}
+              {Math.abs(r.points)}
+            </span>
+          </li>
+        ))}
+        <li className="mt-0.5 flex justify-between gap-3 border-t border-line pt-2 font-medium">
+          <span className="text-zinc-100">Fit score</span>
+          <span className="font-mono text-zinc-50">{score}</span>
+        </li>
+      </ul>
+      {!enriched && (
+        <p className="mt-2 text-mute">
+          Rules page not read yet; eligibility may change.
+        </p>
+      )}
+    </div>
   );
 }
 
@@ -389,43 +612,51 @@ function downloadIcs(h: Doc<"hackathons">) {
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 }
 
-function CalendarIcon() {
-  return (
-    <svg
-      viewBox="0 0 16 16"
-      className="h-3.5 w-3.5"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.5"
-      aria-hidden
-    >
-      <rect x="2" y="3" width="12" height="11" rx="1.5" />
-      <path d="M2 6.5h12M5.5 1.5v3M10.5 1.5v3" />
-    </svg>
-  );
-}
+const ICON_TONE = {
+  signal:
+    "border-signal/60 bg-signal/[0.12] text-signal shadow-[0_0_12px_-2px_rgba(92,255,176,0.6)]",
+  sky: "border-sky/60 bg-sky/[0.12] text-sky shadow-[0_0_12px_-2px_rgba(108,199,255,0.6)]",
+  coral:
+    "border-coral/60 bg-coral/[0.12] text-coral shadow-[0_0_12px_-2px_rgba(255,107,125,0.6)]",
+};
+const ICON_HOVER = {
+  signal: "hover:border-signal/60 hover:text-signal",
+  sky: "hover:border-sky/60 hover:text-sky",
+  coral: "hover:border-coral/60 hover:text-coral",
+};
 
 function IconButton({
   children,
   label,
+  tip,
+  tone = "signal",
   active,
   onClick,
+  ref,
 }: {
   children: React.ReactNode;
+  /** Accessible name; says the current state and what pressing does. */
   label: string;
+  /** Short visible tooltip. Defaults to the label. */
+  tip?: string;
+  tone?: keyof typeof ICON_TONE;
+  /** Set for toggles (like, entered, dismissed); leave out for plain actions. */
   active?: boolean;
   onClick: () => void;
+  ref?: React.Ref<HTMLButtonElement>;
 }) {
   return (
     <button
+      ref={ref}
+      type="button"
       onClick={onClick}
-      title={label}
+      data-tip={tip ?? label}
       aria-label={label}
       aria-pressed={active}
-      className={`grid h-8 w-8 place-items-center rounded-md border text-sm transition ${
+      className={`grid h-10 w-10 shrink-0 place-items-center rounded-md border transition active:translate-y-px ${
         active
-          ? "border-signal/60 bg-signal/10 text-signal shadow-[0_0_12px_-2px_rgba(92,255,176,0.6)]"
-          : "border-line text-zinc-400 hover:border-zinc-500 hover:text-zinc-100"
+          ? `pop ${ICON_TONE[tone]}`
+          : `border-edge text-zinc-300 hover:bg-white/[0.04] ${ICON_HOVER[tone]}`
       }`}
     >
       {children}
@@ -433,41 +664,67 @@ function IconButton({
   );
 }
 
-function ScoreRing({ score, label }: { score: number; label: string }) {
+function ScoreRing({
+  score,
+  label,
+  open,
+  controls,
+  onToggle,
+}: {
+  score: number;
+  label: string;
+  open: boolean;
+  controls: string;
+  onToggle: () => void;
+}) {
   const pct = Math.max(0, Math.min(150, score)) / 150;
   const r = 22;
   const c = 2 * Math.PI * r;
   const color = LEVEL_COLOR[fitLevel(score)];
   return (
-    <div
-      className="relative h-14 w-14 shrink-0"
-      title={`${label}: score ${score}`}
+    <button
+      type="button"
+      onClick={onToggle}
+      aria-expanded={open}
+      aria-controls={controls}
+      aria-label={`${label}, score ${score}. ${open ? "Hide" : "Show"} why`}
+      data-tip={open ? "Hide the breakdown" : "Why this score?"}
+      data-tip-side="end"
+      className="group/ring -mt-0.5 flex shrink-0 flex-col items-center gap-0.5 rounded-md"
     >
-      <svg viewBox="0 0 56 56" className="h-14 w-14 -rotate-90">
-        <circle
-          cx="28"
-          cy="28"
-          r={r}
-          fill="none"
-          stroke="#16232a"
-          strokeWidth="3"
-        />
-        <circle
-          cx="28"
-          cy="28"
-          r={r}
-          fill="none"
-          stroke={color}
-          strokeWidth="3"
-          strokeLinecap="round"
-          strokeDasharray={`${c * pct} ${c}`}
-          style={{ filter: `drop-shadow(0 0 4px ${color})` }}
-        />
-      </svg>
-      <span className="absolute inset-0 grid place-items-center font-mono text-sm font-bold text-zinc-50">
-        {score}
+      <span className="relative block h-[52px] w-[52px] transition-transform group-hover/ring:scale-105 sm:h-14 sm:w-14">
+        <svg viewBox="0 0 56 56" className="h-full w-full -rotate-90">
+          <circle
+            cx="28"
+            cy="28"
+            r={r}
+            fill="none"
+            stroke="#16232a"
+            strokeWidth="3"
+          />
+          <circle
+            cx="28"
+            cy="28"
+            r={r}
+            fill="none"
+            stroke={color}
+            strokeWidth="3"
+            strokeLinecap="round"
+            strokeDasharray={`${(c * pct).toFixed(2)} ${c.toFixed(2)}`}
+            style={{ filter: `drop-shadow(0 0 4px ${color})` }}
+          />
+        </svg>
+        <span className="absolute inset-0 grid place-items-center font-mono text-sm font-bold text-zinc-50">
+          {score}
+        </span>
       </span>
-    </div>
+      <span className="hud flex items-center gap-0.5 text-[10px] tracking-[0.1em] text-mute transition-colors group-hover/ring:text-signal @[26rem]:hidden">
+        Why
+        <ChevronIcon
+          className={`h-2.5 w-2.5 transition-transform ${open ? "rotate-180" : ""}`}
+        />
+      </span>
+    </button>
   );
 }
 
