@@ -15,7 +15,7 @@ import { hashString } from "./lib/normalize";
 import { DETAIL_PROMPT, DETAIL_SCHEMA, parseDetail } from "./sources/detail";
 import { getSource } from "./sources";
 
-const MAX_LISTING_PAGES_PER_TICK = 1;
+const MAX_LISTING_PAGES_PER_TICK = 2;
 const MAX_ENRICH_PER_TICK = 2;
 const MANUAL_SCAN_COOLDOWN_MS = 10 * 60 * 1000;
 // Keep credits in reserve so enrichment never starves the listing scrapes.
