@@ -1,5 +1,8 @@
 "use client";
 
+import { SORTS, type SortId } from "@/lib/cards";
+import { ChevronIcon, SearchIcon, XIcon } from "./icons";
+
 export type FilterState = {
   q: string;
   onlineOnly: boolean;
@@ -50,6 +53,23 @@ export function applyFilters<T extends Filterable>(
   });
 }
 
+export function activeFilterCount(f: FilterState) {
+  return (
+    Number(f.q.trim() !== "") +
+    Number(f.onlineOnly) +
+    Number(f.canadaOnly) +
+    Number(f.bigPrizes) +
+    Number(f.enoughTime)
+  );
+}
+
+const CHIPS: { key: keyof Omit<FilterState, "q">; label: string }[] = [
+  { key: "onlineOnly", label: "Online" },
+  { key: "canadaOnly", label: "Open to Canada" },
+  { key: "bigPrizes", label: "$1k+ prizes" },
+  { key: "enoughTime", label: "7+ days left" },
+];
+
 export function Filters({
   value,
   onChange,
@@ -57,49 +77,110 @@ export function Filters({
   value: FilterState;
   onChange: (f: FilterState) => void;
 }) {
-  const chips: { key: keyof Omit<FilterState, "q">; label: string }[] = [
-    { key: "onlineOnly", label: "Online" },
-    { key: "canadaOnly", label: "Open to Canada" },
-    { key: "bigPrizes", label: "$1k+ prizes" },
-    { key: "enoughTime", label: "7+ days left" },
-  ];
   return (
-    <div className="mb-4 flex flex-col gap-2 sm:flex-row sm:items-center">
+    <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
       <div className="relative min-w-0 flex-1">
-        <svg
-          viewBox="0 0 16 16"
-          aria-hidden
-          className="pointer-events-none absolute top-1/2 left-3 h-3.5 w-3.5 -translate-y-1/2 text-zinc-500"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="1.6"
-        >
-          <circle cx="7" cy="7" r="4.5" />
-          <path d="m10.5 10.5 3.5 3.5" />
-        </svg>
+        <SearchIcon className="pointer-events-none absolute top-1/2 left-3 h-3.5 w-3.5 -translate-y-1/2 text-faint" />
         <input
+          type="search"
           value={value.q}
           onChange={(e) => onChange({ ...value, q: e.target.value })}
+          onKeyDown={(e) => {
+            if (e.key === "Escape" && value.q) onChange({ ...value, q: "" });
+          }}
+          aria-label="Search hackathons"
           placeholder="Search names, themes, organizers"
-          className="w-full rounded-md border border-line bg-panel/80 py-2.5 pr-3 pl-9 text-sm outline-none placeholder:text-zinc-600 focus:border-signal/60"
+          enterKeyHint="search"
+          className="field bg-panel/80 pr-10 pl-9 [&::-webkit-search-cancel-button]:hidden"
         />
+        {value.q && (
+          <button
+            type="button"
+            aria-label="Clear search"
+            onClick={() => onChange({ ...value, q: "" })}
+            className="absolute top-1/2 right-1 grid h-8 w-8 -translate-y-1/2 place-items-center rounded-md text-mute transition hover:bg-white/5 hover:text-zinc-50"
+          >
+            <XIcon className="h-3.5 w-3.5" />
+          </button>
+        )}
       </div>
-      <div className="-mx-4 flex gap-2 overflow-x-auto px-4 [scrollbar-width:none] sm:mx-0 sm:px-0">
-        {chips.map((c) => (
+      <div
+        role="group"
+        aria-label="Quick filters"
+        className="no-scrollbar -mx-4 flex gap-2 overflow-x-auto px-4 py-0.5 sm:mx-0 sm:px-0.5"
+      >
+        {CHIPS.map((c) => (
           <button
             key={c.key}
+            type="button"
             onClick={() => onChange({ ...value, [c.key]: !value[c.key] })}
             aria-pressed={value[c.key]}
-            className={`hud shrink-0 rounded-md border px-3 py-2.5 whitespace-nowrap transition ${
-              value[c.key]
-                ? "border-signal/60 bg-signal/10 text-signal"
-                : "border-line text-zinc-400 hover:border-zinc-600 hover:text-zinc-200"
-            }`}
+            className={`btn hud shrink-0 ${value[c.key] ? "btn-on" : "text-zinc-300"}`}
           >
             {c.label}
           </button>
         ))}
       </div>
+    </div>
+  );
+}
+
+/** "12 of 18 shown", a way to clear filters, and the sort order. */
+export function ResultsBar({
+  shown,
+  total,
+  noun,
+  filtersActive,
+  onClear,
+  sort,
+  onSort,
+}: {
+  shown: number;
+  total: number;
+  noun: string;
+  filtersActive: number;
+  onClear: () => void;
+  sort: SortId;
+  onSort: (s: SortId) => void;
+}) {
+  return (
+    <div className="mt-3 mb-4 flex min-h-9 flex-wrap items-center gap-x-3 gap-y-2">
+      <p className="hud text-mute" aria-live="polite">
+        <span className="text-zinc-100">{shown}</span>
+        {shown !== total && <> of {total}</>} {noun}
+        {filtersActive > 0 && (
+          <>
+            {" "}
+            · {filtersActive} {filtersActive === 1 ? "filter" : "filters"}
+          </>
+        )}
+      </p>
+      {filtersActive > 0 && (
+        <button
+          type="button"
+          onClick={onClear}
+          className="hud rounded-sm text-signal underline-offset-4 hover:underline"
+        >
+          Clear
+        </button>
+      )}
+      <label className="hud ml-auto flex items-center gap-2 text-mute">
+        Sort
+        <span className="relative">
+          <select
+            value={sort}
+            onChange={(e) => onSort(e.target.value as SortId)}
+            className="hud h-9 appearance-none rounded-md border border-edge bg-panel py-0 pr-8 pl-3 text-zinc-100 transition hover:border-signal/55"
+          >
+            {SORTS.map((s) => (
+              <option key={s.id} value={s.id}>
+                {s.label}
+              </option>
+            ))}
+          </select>
+          <ChevronIcon className="pointer-events-none absolute top-1/2 right-2.5 h-3 w-3 -translate-y-1/2 text-mute" />
+        </span>
+      </label>
     </div>
   );
 }
