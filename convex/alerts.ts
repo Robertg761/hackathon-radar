@@ -129,3 +129,22 @@ export const markSent = internalMutation({
     await ctx.db.patch(id, error ? { lastError: error } : { lastSentAt: Date.now(), lastError: undefined });
   },
 });
+
+/** Aggregate alert health for /status (no addresses). */
+export const health = internalQuery({
+  args: {},
+  handler: async (ctx) => {
+    const subs = await ctx.db
+      .query("alertSubscriptions")
+      .withIndex("by_active", (q) => q.eq("active", true))
+      .take(500);
+    const lastSent = Math.max(0, ...subs.map((s) => s.lastSentAt ?? 0));
+    return {
+      resendReady: Boolean(process.env.RESEND_API_KEY),
+      subscribers: subs.length,
+      withErrors: subs.filter((s) => s.lastError).length,
+      lastError: subs.find((s) => s.lastError)?.lastError ?? null,
+      lastSentAt: lastSent ? new Date(lastSent).toISOString() : null,
+    };
+  },
+});

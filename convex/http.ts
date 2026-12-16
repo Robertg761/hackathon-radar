@@ -12,7 +12,9 @@ http.route({
   handler: httpAction(async (ctx) => {
     const status = await ctx.runQuery(api.scrapeState.status, {});
     const matches = await ctx.runQuery(internal.hackathons.baselineTop, {});
+    const alerts = await ctx.runQuery(internal.alerts.health, {});
     const body = {
+      alerts,
       firecrawlReady: status.firecrawlReady,
       supermemoryReady: status.supermemoryReady,
       creditsUsed: status.creditsUsed,
