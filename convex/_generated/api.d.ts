@@ -11,6 +11,7 @@
   import type { ApiFromModules, FilterApi, FunctionReference } from "convex/server";
   import type * as alerts from "../alerts.js";
 import type * as alertsSend from "../alertsSend.js";
+import type * as calendar from "../calendar.js";
 import type * as crons from "../crons.js";
 import type * as hackathons from "../hackathons.js";
 import type * as http from "../http.js";
@@ -19,6 +20,7 @@ import type * as integrations_resend from "../integrations/resend.js";
 import type * as integrations_sentry from "../integrations/sentry.js";
 import type * as integrations_supermemory from "../integrations/supermemory.js";
 import type * as lib_fit from "../lib/fit.js";
+import type * as lib_ics from "../lib/ics.js";
 import type * as lib_normalize from "../lib/normalize.js";
 import type * as lib_prefs from "../lib/prefs.js";
 import type * as lib_rank from "../lib/rank.js";
@@ -47,6 +49,7 @@ import type * as sources_types from "../sources/types.js";
   declare const fullApi: ApiFromModules<{
     "alerts": typeof alerts,
 "alertsSend": typeof alertsSend,
+"calendar": typeof calendar,
 "crons": typeof crons,
 "hackathons": typeof hackathons,
 "http": typeof http,
@@ -55,6 +58,7 @@ import type * as sources_types from "../sources/types.js";
 "integrations/sentry": typeof integrations_sentry,
 "integrations/supermemory": typeof integrations_supermemory,
 "lib/fit": typeof lib_fit,
+"lib/ics": typeof lib_ics,
 "lib/normalize": typeof lib_normalize,
 "lib/prefs": typeof lib_prefs,
 "lib/rank": typeof lib_rank,

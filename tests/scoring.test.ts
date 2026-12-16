@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { buildIcs } from "../convex/lib/ics";
 import { DEFAULT_PREFERENCES, scoreHackathon, type Scorable } from "../convex/lib/scoring";
 
 const NOW = Date.UTC(2026, 11, 15);
@@ -67,5 +68,22 @@ describe("fitSummary", () => {
     expect(f.pros[0]).toBe("$10k in prizes");
     expect(f.cons).toContain("in person only");
     expect(f.taste).toEqual({ text: "Similar to one you liked: X", positive: true });
+  });
+});
+
+describe("buildIcs", () => {
+  it("emits one event per deadline with escaped text and CRLF", () => {
+    const ics = buildIcs(
+      [
+        { id: "a", name: "Big, Hack; 2026", url: "https://x.dev/a", deadlineAt: Date.UTC(2026, 11, 20, 7, 59) },
+        { id: "b", name: "No deadline", url: "https://x.dev/b" },
+      ],
+      "Test",
+      Date.UTC(2026, 11, 16),
+    );
+    expect(ics.match(/BEGIN:VEVENT/g)).toHaveLength(1);
+    expect(ics).toContain("SUMMARY:Deadline: Big\\, Hack\; 2026");
+    expect(ics).toContain("DTEND:20261220T075900Z");
+    expect(ics.split("\r\n").every((l) => l.length <= 75)).toBe(true);
   });
 });

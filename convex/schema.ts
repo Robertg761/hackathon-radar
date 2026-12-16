@@ -128,6 +128,14 @@ export default defineSchema({
     .index("by_visitor_hackathon", ["visitorId", "hackathonId"]),
 
   // Email digests of new great fits (sent through Resend), one per visitor.
+  // Private calendar feed per visitor (a random token, not the visitor id).
+  calendarFeeds: defineTable({
+    visitorId: v.string(),
+    token: v.string(),
+  })
+    .index("by_visitor", ["visitorId"])
+    .index("by_token", ["token"]),
+
   alertSubscriptions: defineTable({
     visitorId: v.string(),
     email: v.string(),

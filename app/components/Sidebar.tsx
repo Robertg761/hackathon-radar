@@ -284,7 +284,7 @@ export function EmailAlerts() {
   return (
     <Panel
       title="Email alerts"
-      hint="A daily email when new great fits show up, ranked your way."
+      hint="A welcome email now, then a daily email when new great fits show up, ranked your way."
     >
       {state.email ? (
         <div className="flex items-center justify-between gap-2 text-sm">
@@ -337,6 +337,63 @@ export function EmailAlerts() {
           Email sending isn&apos;t switched on yet; you&apos;ll get emails once
           it is.
         </p>
+      )}
+    </Panel>
+  );
+}
+
+const SITE_URL = (process.env.NEXT_PUBLIC_CONVEX_URL ?? "").replace(
+  /\.convex\.cloud\/?$/,
+  ".convex.site",
+);
+
+export function CalendarFeed() {
+  const visitorId = useVisitorId();
+  const token = useQuery(api.calendar.myFeed, visitorId ? { visitorId } : "skip");
+  const create = useMutation(api.calendar.createFeed);
+  const [copied, setCopied] = useState(false);
+  if (token === undefined || !visitorId || !SITE_URL) return null;
+  const https = token ? `${SITE_URL}/calendar.ics?token=${token}` : "";
+  const webcal = https.replace(/^https:/, "webcal:");
+  return (
+    <Panel
+      title="Deadline calendar"
+      hint="Liked and entered hackathons in your calendar, with a reminder a day before. Updates on its own."
+    >
+      {token ? (
+        <div className="flex flex-wrap gap-2 text-xs">
+          <a
+            href={`https://calendar.google.com/calendar/r?cid=${encodeURIComponent(webcal)}`}
+            target="_blank"
+            rel="noreferrer"
+            className="rounded-lg border border-zinc-700 px-3 py-1.5 text-zinc-200 hover:border-zinc-500"
+          >
+            Google Calendar
+          </a>
+          <a
+            href={webcal}
+            className="rounded-lg border border-zinc-700 px-3 py-1.5 text-zinc-200 hover:border-zinc-500"
+          >
+            Apple / Outlook
+          </a>
+          <button
+            onClick={async () => {
+              await navigator.clipboard.writeText(https);
+              setCopied(true);
+              setTimeout(() => setCopied(false), 2000);
+            }}
+            className="rounded-lg border border-zinc-700 px-3 py-1.5 text-zinc-400 hover:border-zinc-500 hover:text-zinc-200"
+          >
+            {copied ? "Copied" : "Copy link"}
+          </button>
+        </div>
+      ) : (
+        <button
+          onClick={() => create({ visitorId })}
+          className="self-start rounded-lg bg-zinc-100 px-3 py-1.5 text-xs font-medium text-zinc-900 hover:bg-white"
+        >
+          Make my calendar link
+        </button>
       )}
     </Panel>
   );

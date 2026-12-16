@@ -30,7 +30,8 @@ Built for [Build Break](https://buildbreak.sh) by a self-taught developer.
 - **Personal for every visitor, no login.** Each browser gets an anonymous id. Your likes, dismissals, entered list, preferences, rankings and "new" marker are yours alone, and you get your own Supermemory space, so the radar learns your taste rather than everyone's. Scraped listings are shared.
 - **Reports errors.** Sentry captures browser and server errors in the Next.js app, plus Firecrawl and Supermemory failures inside Convex actions, tagged by area.
 - **Per-listing actions.** Like, dismiss with a reason, mark entered, open the source, and a live countdown to the deadline.
-- **Alerts.** Opt in to browser notifications for new great fits while the tab is open, or to a daily email digest (sent with [Resend](https://resend.com)) of new great fits ranked your way, with one-click unsubscribe.
+- **Alerts.** Opt in to browser notifications for new great fits while the tab is open, or to a daily email digest (sent with [Resend](https://resend.com)) of new great fits ranked your way, with one-click unsubscribe. Subscribing sends a welcome email with your current great fits right away.
+- **Deadline calendar.** Add any deadline to your calendar from its card, or subscribe to a private feed (Google, Apple or Outlook) of everything you've liked or entered, with a reminder a day before. The feed is a Convex HTTP route, so it updates on its own.
 - **Find things fast.** A first-visit walkthrough, a stats strip, search, and quick filters (online, open to Canada, $1k+ prizes, 7+ days left).
 
 ## How it works

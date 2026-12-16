@@ -5,6 +5,7 @@ import { useState } from "react";
 import { api } from "@/convex/_generated/api";
 import type { Doc } from "@/convex/_generated/dataModel";
 import { fitSummary } from "@/convex/lib/fit";
+import { buildIcs } from "@/convex/lib/ics";
 import { countdown, shortDate } from "./hooks";
 import { useVisitorId } from "./visitor";
 
@@ -194,6 +195,14 @@ export function HackathonCard({
           {cd.text}
         </span>
         <>
+          {h.deadlineAt && (
+            <IconButton
+              label="Add deadline to calendar"
+              onClick={() => downloadIcs(h)}
+            >
+              <CalendarIcon />
+            </IconButton>
+          )}
           <IconButton
             label={h.myStatus === "liked" ? "Unlike" : "Like"}
             active={h.myStatus === "liked"}
@@ -292,6 +301,28 @@ export function HackathonCard({
         </div>
       )}
     </article>
+  );
+}
+
+function downloadIcs(h: Doc<"hackathons">) {
+  const ics = buildIcs(
+    [{ id: h._id, name: h.name, url: h.url, deadlineAt: h.deadlineAt, prizeSummary: h.prizeSummary }],
+    h.name,
+    Date.now(),
+  );
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([ics], { type: "text/calendar" }));
+  a.download = `${h.name.replace(/[^\w-]+/g, "-").slice(0, 60)}.ics`;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+
+function CalendarIcon() {
+  return (
+    <svg viewBox="0 0 16 16" className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden>
+      <rect x="2" y="3" width="12" height="11" rx="1.5" />
+      <path d="M2 6.5h12M5.5 1.5v3M10.5 1.5v3" />
+    </svg>
   );
 }
 

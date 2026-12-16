@@ -5,6 +5,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { api } from "@/convex/_generated/api";
 import { HackathonCard } from "./components/HackathonCard";
 import {
+  CalendarFeed,
   EmailAlerts,
   Learned,
   Preferences,
@@ -298,6 +299,7 @@ function Radar() {
           <Preferences />
           <Learned refreshKey={Math.floor(actions / 3)} />
           <EmailAlerts />
+          <CalendarFeed />
           <ScrapeLog now={now} />
         </aside>
       </div>

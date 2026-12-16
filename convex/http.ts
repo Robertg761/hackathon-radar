@@ -1,6 +1,7 @@
 import { httpRouter } from "convex/server";
 import { httpAction } from "./_generated/server";
 import { api, internal } from "./_generated/api";
+import { buildIcs } from "./lib/ics";
 
 const http = httpRouter();
 
@@ -70,6 +71,23 @@ http.route({
     const res = await ctx.runAction(api.scrape.scanNow, {});
     return new Response(JSON.stringify(res), {
       headers: { "content-type": "application/json", "cache-control": "no-store" },
+    });
+  }),
+});
+
+// Private calendar feed of a visitor's liked and entered deadlines.
+http.route({
+  path: "/calendar.ics",
+  method: "GET",
+  handler: httpAction(async (ctx, req) => {
+    const token = new URL(req.url).searchParams.get("token") ?? "";
+    const items = token ? await ctx.runQuery(internal.calendar.feedItems, { token }) : null;
+    if (!items) return new Response("Unknown calendar link.", { status: 404 });
+    return new Response(buildIcs(items, "Hackathon Radar deadlines", Date.now()), {
+      headers: {
+        "content-type": "text/calendar; charset=utf-8",
+        "cache-control": "no-store",
+      },
     });
   }),
 });
