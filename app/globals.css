@@ -8,12 +8,38 @@
   --font-display: var(--font-unbounded);
   --color-ink: #04070a;
   --color-panel: #0a1014;
+  --color-raised: #0e161b;
+  /* line: quiet dividers and panel outlines. edge: outlines of things you
+     can press or type in, one step brighter so controls read as controls. */
   --color-line: #16232a;
+  --color-edge: #2b4048;
+  /* Secondary text. mute is 7.5:1 and faint is 5.3:1 on the panel colour, so
+     both pass WCAG AA even at HUD-label size. */
+  --color-mute: #93a5a8;
+  --color-faint: #748a8e;
   --color-signal: #5cffb0;
   --color-signal-dim: #1f6b4c;
+  --color-lime: #c6ff6b;
   --color-amber: #ffb547;
   --color-coral: #ff6b7d;
   --color-sky: #6cc7ff;
+}
+
+/* `cols2:` applies wherever the card grid has two columns: tablets
+   (768-1023px, sidebar in a drawer) and wide desktops (1280px and up).
+   Between those the sidebar takes the room and cards go back to one column.
+   Keep in step with COLS2_QUERY in HackathonCard.tsx. */
+@custom-variant cols2 {
+  @media (min-width: 48rem) and (max-width: 63.999rem), (min-width: 80rem) {
+    @slot;
+  }
+}
+
+html {
+  color-scheme: dark;
+  scroll-behavior: smooth;
+  scrollbar-color: var(--color-edge) transparent;
+  -webkit-tap-highlight-color: transparent;
 }
 
 body {
@@ -26,18 +52,285 @@ body {
     linear-gradient(90deg, rgba(92, 255, 176, 0.035) 1px, transparent 1px);
   background-size: auto, auto, 48px 48px, 48px 48px;
   background-attachment: fixed;
+  /* Nothing may scroll the page sideways; `clip` keeps sticky bars working. */
+  overflow-x: clip;
 }
 
 ::selection {
   background: rgba(92, 255, 176, 0.3);
 }
 
+/* One focus ring everywhere: phosphor green, offset so it never touches the
+   control. Mouse clicks don't show it; keyboard focus always does. */
+:focus-visible {
+  outline: 2px solid var(--color-signal);
+  outline-offset: 2px;
+}
+:focus:not(:focus-visible) {
+  outline: none;
+}
+
+button,
+[role="button"],
+select,
+summary {
+  cursor: pointer;
+}
+button:disabled {
+  cursor: not-allowed;
+}
+
 /* HUD label: small mono caps used for section and field labels. */
 .hud {
   font-family: var(--font-jb-mono), monospace;
-  font-size: 10.5px;
-  letter-spacing: 0.14em;
+  font-size: 11px;
+  line-height: 1.35;
+  letter-spacing: 0.12em;
   text-transform: uppercase;
+}
+
+@layer components {
+  /* Buttons. One height scale (36 / 40 / 44px), one radius, three weights. */
+  .btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    min-height: 2.5rem;
+    padding: 0 0.875rem;
+    border: 1px solid var(--color-edge);
+    border-radius: 0.375rem;
+    color: #e4e4e7;
+    white-space: nowrap;
+    transition:
+      border-color 0.15s ease,
+      background-color 0.15s ease,
+      color 0.15s ease,
+      box-shadow 0.15s ease,
+      transform 0.1s ease;
+  }
+  .btn:hover:not(:disabled) {
+    border-color: rgba(92, 255, 176, 0.55);
+    color: #fff;
+  }
+  .btn:active:not(:disabled) {
+    transform: translateY(1px);
+  }
+  .btn:disabled {
+    opacity: 0.55;
+  }
+  .btn-sm {
+    min-height: 2.25rem;
+    padding: 0 0.75rem;
+  }
+  .btn-lg {
+    min-height: 2.75rem;
+    padding: 0 1.25rem;
+  }
+  .btn-signal {
+    border-color: transparent;
+    background: var(--color-signal);
+    color: var(--color-ink);
+    font-family: var(--font-unbounded), sans-serif;
+    font-weight: 700;
+  }
+  .btn-signal:hover:not(:disabled) {
+    border-color: transparent;
+    color: var(--color-ink);
+    background: #7dffc1;
+  }
+  .btn-on {
+    border-color: rgba(92, 255, 176, 0.6);
+    background: rgba(92, 255, 176, 0.1);
+    color: var(--color-signal);
+  }
+  .btn-on:hover:not(:disabled) {
+    color: var(--color-signal);
+    background: rgba(92, 255, 176, 0.16);
+  }
+  .btn-quiet {
+    border-color: transparent;
+    color: var(--color-mute);
+  }
+  .btn-quiet:hover:not(:disabled) {
+    border-color: transparent;
+    color: #fff;
+    background: rgba(255, 255, 255, 0.05);
+  }
+
+  /* Text inputs and selects. */
+  .field {
+    width: 100%;
+    min-height: 2.5rem;
+    border: 1px solid var(--color-edge);
+    border-radius: 0.375rem;
+    background: rgba(4, 7, 10, 0.6);
+    padding: 0 0.75rem;
+    font-size: 0.875rem;
+    color: #f4f4f5;
+    transition:
+      border-color 0.15s ease,
+      box-shadow 0.15s ease;
+  }
+  .field::placeholder {
+    color: var(--color-faint);
+  }
+  .field:hover {
+    border-color: #3b5560;
+  }
+  .field:focus,
+  .field:focus-visible {
+    outline: none;
+    border-color: rgba(92, 255, 176, 0.7);
+    box-shadow: 0 0 0 3px rgba(92, 255, 176, 0.16);
+  }
+
+  /* Small tag on a card. */
+  .tag {
+    display: inline-flex;
+    align-items: center;
+    height: 1.375rem;
+    padding: 0 0.4375rem;
+    border: 1px solid var(--color-line);
+    border-radius: 0.25rem;
+    font-size: 11.5px;
+    line-height: 1;
+    white-space: nowrap;
+    color: var(--color-mute);
+  }
+}
+
+/* Tooltip for icon-only buttons: `data-tip="Label"`. Shown on hover (for
+   devices that can hover) and on keyboard focus. The accessible name comes
+   from aria-label; this is the visible hint for sighted users. The bubble
+   only exists while shown, so hidden tooltips never widen the page. */
+[data-tip] {
+  position: relative;
+}
+@keyframes tip-in {
+  from { opacity: 0; translate: 0 4px; }
+  to { opacity: 1; translate: 0 0; }
+}
+[data-tip]:not([data-tip=""]):focus-visible::after {
+  content: attr(data-tip);
+}
+@media (hover: hover) {
+  [data-tip]:not([data-tip=""]):hover::after {
+    content: attr(data-tip);
+    animation-delay: 0.3s;
+  }
+}
+[data-tip]::after {
+  position: absolute;
+  bottom: calc(100% + 8px);
+  left: 50%;
+  z-index: 30;
+  transform: translateX(-50%);
+  padding: 5px 8px;
+  border: 1px solid var(--color-edge);
+  border-radius: 4px;
+  background: #050a0d;
+  color: #e4e4e7;
+  font-family: var(--font-geist-sans), system-ui, sans-serif;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.2;
+  letter-spacing: 0;
+  text-transform: none;
+  white-space: nowrap;
+  pointer-events: none;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.5);
+  animation: tip-in 0.14s ease-out both;
+}
+/* Tooltip anchored to the right edge, for buttons near a clipping edge. */
+[data-tip-side="end"]::after {
+  left: auto;
+  right: 0;
+  transform: none;
+}
+/* Tooltip below the control, for buttons at the top of the page. */
+[data-tip-below]::after {
+  top: calc(100% + 8px);
+  bottom: auto;
+}
+/* A sentence rather than a label: wraps inside a fixed-width bubble. */
+[data-tip-wrap]::after {
+  width: 16rem;
+  max-width: calc(100vw - 2rem);
+  white-space: normal;
+  text-align: left;
+  line-height: 1.4;
+}
+
+/* Range slider in the instrument style. --fill is set inline (0 to 100%). */
+.slider {
+  appearance: none;
+  -webkit-appearance: none;
+  width: 100%;
+  height: 20px;
+  background: transparent;
+  cursor: pointer;
+}
+.slider::-webkit-slider-runnable-track {
+  height: 4px;
+  border-radius: 2px;
+  background: linear-gradient(
+    90deg,
+    var(--color-signal) var(--fill, 50%),
+    var(--color-edge) var(--fill, 50%)
+  );
+}
+.slider::-moz-range-track {
+  height: 4px;
+  border-radius: 2px;
+  background: var(--color-edge);
+}
+.slider::-moz-range-progress {
+  height: 4px;
+  border-radius: 2px;
+  background: var(--color-signal);
+}
+.slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 16px;
+  height: 16px;
+  margin-top: -6px;
+  border: 2px solid var(--color-signal);
+  border-radius: 3px;
+  background: var(--color-ink);
+  box-shadow: 0 0 10px rgba(92, 255, 176, 0.45);
+  transition: transform 0.12s ease;
+}
+.slider::-moz-range-thumb {
+  width: 12px;
+  height: 12px;
+  border: 2px solid var(--color-signal);
+  border-radius: 3px;
+  background: var(--color-ink);
+  box-shadow: 0 0 10px rgba(92, 255, 176, 0.45);
+}
+.slider:hover::-webkit-slider-thumb,
+.slider:active::-webkit-slider-thumb {
+  transform: scale(1.15);
+}
+.slider:focus-visible {
+  outline: none;
+}
+.slider:focus-visible::-webkit-slider-thumb {
+  outline: 2px solid var(--color-signal);
+  outline-offset: 3px;
+}
+.slider:focus-visible::-moz-range-thumb {
+  outline: 2px solid var(--color-signal);
+  outline-offset: 3px;
+}
+
+/* Scroll areas that should not show a bar (chip rows, tabs). */
+.no-scrollbar {
+  scrollbar-width: none;
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
 }
 
 /* Corner brackets drawn around a panel. */
@@ -52,7 +345,10 @@ body {
   height: 12px;
   border-color: var(--bracket, rgba(92, 255, 176, 0.45));
   pointer-events: none;
-  transition: all 0.25s ease;
+  transition:
+    width 0.25s ease,
+    height 0.25s ease,
+    opacity 0.25s ease;
 }
 .brackets::before {
   top: -1px;
@@ -72,7 +368,8 @@ body {
   height: 20px;
 }
 
-/* Card variant: brackets on the right corners, shown on hover. */
+/* Card variant: brackets on the right corners, shown on hover or when
+   something inside the card has keyboard focus. */
 .brackets-r::before {
   left: auto;
   right: -1px;
@@ -84,7 +381,9 @@ body {
   opacity: 0;
 }
 .brackets-r:hover::before,
-.brackets-r:hover::after {
+.brackets-r:hover::after,
+.brackets-r:focus-within::before,
+.brackets-r:focus-within::after {
   opacity: 1;
 }
 
@@ -170,8 +469,75 @@ body {
   animation: count-flash 1.2s ease-out;
 }
 
+/* A pressed action button pops once so the press registers. */
+@keyframes pop {
+  0% { transform: scale(1); }
+  40% { transform: scale(1.18); }
+  100% { transform: scale(1); }
+}
+.pop {
+  animation: pop 0.28s cubic-bezier(0.3, 0.7, 0.3, 1.4);
+}
+
+/* Disclosure panels (score breakdown, sidebar sections) ease open. */
+@keyframes reveal {
+  from { opacity: 0; transform: translateY(-4px); }
+  to { opacity: 1; transform: none; }
+}
+.reveal {
+  animation: reveal 0.2s ease-out both;
+}
+
+/* Toasts rise in from the bottom edge. */
+@keyframes toast-in {
+  from { opacity: 0; transform: translateY(12px) scale(0.98); }
+  to { opacity: 1; transform: none; }
+}
+.toast-in {
+  animation: toast-in 0.25s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+/* The bar along a toast's bottom edge counts down until it closes. */
+@keyframes toast-timer {
+  from { transform: scaleX(1); }
+  to { transform: scaleX(0); }
+}
+.toast-timer {
+  transform-origin: left;
+  animation: toast-timer var(--toast-ms, 6000ms) linear both;
+}
+
+/* Loading skeletons: a slow phosphor shimmer instead of a grey pulse. */
+@keyframes shimmer {
+  to { background-position: -200% 0; }
+}
+.skeleton {
+  border-radius: 4px;
+  background: linear-gradient(
+    90deg,
+    rgba(255, 255, 255, 0.04) 0%,
+    rgba(92, 255, 176, 0.09) 50%,
+    rgba(255, 255, 255, 0.04) 100%
+  );
+  background-size: 200% 100%;
+  animation: shimmer 1.6s linear infinite;
+}
+
 @media (prefers-reduced-motion: reduce) {
-  .sweep, .blip, .ripple, .ping-soft, .scan-line, .card-in, .locate {
+  html {
+    scroll-behavior: auto;
+  }
+  .sweep, .blip, .ripple, .ping-soft, .scan-line, .card-in, .locate,
+  .count-flash, .pop, .reveal, .toast-in, .toast-timer, .skeleton {
     animation: none !important;
+  }
+  [data-tip]::after {
+    animation: none !important;
+  }
+  .btn,
+  .drawer,
+  .drawer-backdrop,
+  .brackets::before,
+  .brackets::after {
+    transition: none !important;
   }
 }

@@ -13,7 +13,7 @@
 - **Auth:** none
 - **AI models:** none
 - **Started:** 2026-12-15T04:09:52Z
-- **Last updated:** 2026-12-16T04:20:40Z
+- **Last updated:** 2026-12-16T14:25:42Z
 
 ## Partner evidence
 
@@ -119,3 +119,14 @@ and prize, close date and time-left readouts, a toast when a match arrives live,
 phone layout fixes. Added `npm run dev:mock` to preview the UI with sample data and no
 backend (`app/components/RadarScope.tsx`, `app/page.tsx`, `app/components/HackathonCard.tsx`, `app/globals.css`, `dev/mock-convex.tsx`).
 
+
+### 2026-12-16 - eb18a6d
+Polish pass across the whole UI, front end only. On phones the page is about half as
+long: denser cards, ten at a time with "Show more", and preferences, alerts and the
+calendar in a slide-over drawer; on desktop the sidebar stays beside the list. Card
+actions have labels, tooltips and pressed states, and every like, entry or dismissal
+confirms with a toast that offers Undo. Added a sort menu (best fit, closing soon,
+biggest prize, newest), a results count, a per-reason score breakdown with bars,
+de-duplicated tags, loading skeletons, clearer empty states, one focus ring style and
+more readable small text. Fixed a hydration mismatch in the radar scope, and added
+tests for tags and sorting, 30 in total (`app/page.tsx`, `app/components/HackathonCard.tsx`, `app/components/Sidebar.tsx`, `app/components/Toasts.tsx`, `app/globals.css`, `lib/cards.ts`, `tests/cards.test.ts`).

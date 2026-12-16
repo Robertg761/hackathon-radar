@@ -17,7 +17,13 @@ export type Blip = {
 };
 
 const PERIOD = 6; // seconds per sweep
+const SCAN_PERIOD = 2.2; // faster while a manual scan is running
 const MAX_DAYS = 60;
+
+// Node and the browser disagree on the last digit of Math.cos / Math.sin, so
+// anything trigonometric that is rendered on the server is rounded first.
+// Without this the tick ring causes a hydration mismatch.
+const r2 = (n: number) => Math.round(n * 100) / 100;
 
 const COLOR: Record<FitLevel, string> = {
   great: "#5cffb0",
@@ -33,20 +39,28 @@ function place(b: Blip, now: number) {
   const angle = (Math.min(days, MAX_DAYS) / MAX_DAYS) * 330 + 4;
   const radius = 14 + (Math.min(150, Math.max(-30, 150 - b.score)) / 180) * 78;
   const rad = ((angle - 90) * Math.PI) / 180;
-  return { angle, x: Math.cos(rad) * radius, y: Math.sin(rad) * radius };
+  return {
+    angle,
+    x: r2(Math.cos(rad) * radius),
+    y: r2(Math.sin(rad) * radius),
+  };
 }
 
 export function RadarScope({
   blips,
   newIds,
   now,
+  scanning = false,
   onSelect,
 }: {
   blips: Blip[] | undefined;
   newIds: Set<string>;
   now: number;
+  /** A manual scan is running: the beam sweeps faster. */
+  scanning?: boolean;
   onSelect: (id: string) => void;
 }) {
+  const period = scanning ? SCAN_PERIOD : PERIOD;
   const [hover, setHover] = useState<string | null>(null);
   const placed = useMemo(
     () =>
@@ -62,10 +76,16 @@ export function RadarScope({
   return (
     <div
       className="relative aspect-square w-full select-none"
-      style={{ ["--sweep-period" as string]: `${PERIOD}s` }}
+      style={{ ["--sweep-period" as string]: `${period}s` }}
     >
       <svg
         viewBox="-100 -100 200 200"
+        role="img"
+        aria-label={
+          blips
+            ? `Radar scope showing ${placed.length} open hackathons. The closer a dot is to the centre, the better the fit; clockwise means more time before the deadline. The same hackathons are listed as cards below.`
+            : "Radar scope, loading"
+        }
         className="absolute inset-0 h-full w-full overflow-visible"
       >
         <defs>
@@ -113,10 +133,10 @@ export function RadarScope({
           return (
             <line
               key={i}
-              x1={Math.cos(a) * 92}
-              y1={Math.sin(a) * 92}
-              x2={Math.cos(a) * (long ? 87 : 89.5)}
-              y2={Math.sin(a) * (long ? 87 : 89.5)}
+              x1={r2(Math.cos(a) * 92)}
+              y1={r2(Math.sin(a) * 92)}
+              x2={r2(Math.cos(a) * (long ? 87 : 89.5))}
+              y2={r2(Math.sin(a) * (long ? 87 : 89.5))}
               stroke={long ? "#2c5a48" : "#1a3229"}
               strokeWidth="0.6"
             />
@@ -133,11 +153,11 @@ export function RadarScope({
           return (
             <text
               key={label as string}
-              x={Math.cos(ang) * 97}
-              y={Math.sin(ang) * 97 + 1.6}
+              x={r2(Math.cos(ang) * 97)}
+              y={r2(Math.sin(ang) * 97 + 1.6)}
               textAnchor="middle"
-              className="fill-[#3f7a62] font-mono"
-              style={{ fontSize: 5, letterSpacing: 0.5 }}
+              className="fill-[#6aa78f] font-mono"
+              style={{ fontSize: 5.2, letterSpacing: 0.5 }}
             >
               {label}
             </text>
@@ -146,16 +166,16 @@ export function RadarScope({
         <text
           x="2"
           y="-24.5"
-          className="fill-[#2f6150] font-mono"
-          style={{ fontSize: 3.6, letterSpacing: 0.4 }}
+          className="fill-[#5a9c82] font-mono"
+          style={{ fontSize: 4, letterSpacing: 0.4 }}
         >
           GREAT FIT
         </text>
         <text
           x="2"
           y="-70.5"
-          className="fill-[#2f6150] font-mono"
-          style={{ fontSize: 3.6, letterSpacing: 0.4 }}
+          className="fill-[#5a9c82] font-mono"
+          style={{ fontSize: 4, letterSpacing: 0.4 }}
         >
           LONG SHOT
         </text>
@@ -169,8 +189,19 @@ export function RadarScope({
           className="ripple"
         />
 
+        {(blips === undefined || blips.length === 0) && (
+          <text
+            y="34"
+            textAnchor="middle"
+            className="fill-[#6aa78f] font-mono"
+            style={{ fontSize: 5.2, letterSpacing: 1.2 }}
+          >
+            {blips === undefined ? "ACQUIRING SIGNAL" : "NO SIGNALS YET"}
+          </text>
+        )}
+
         {placed.map((p) => {
-          const delay = (p.angle / 360) * PERIOD - PERIOD;
+          const delay = (p.angle / 360) * period - period;
           const isNew = newIds.has(p._id);
           const size = p.level === "great" ? 2.6 : 2;
           return (
@@ -227,14 +258,17 @@ export function RadarScope({
       </div>
       {hovered && (
         <div
-          className="pointer-events-none absolute z-10 w-max max-w-[220px] -translate-x-1/2 -translate-y-[calc(100%+12px)] rounded-md border border-signal/40 bg-ink/95 px-2.5 py-1.5 text-xs shadow-lg"
+          className="pointer-events-none absolute z-10 w-max max-w-[220px] -translate-x-1/2 -translate-y-[calc(100%+12px)] rounded-md border border-signal/40 bg-ink/95 px-2.5 py-1.5 text-xs shadow-[0_8px_24px_rgba(0,0,0,0.6)]"
           style={{
-            left: `${50 + hovered.x / 2}%`,
+            // Keep the label inside the scope on narrow screens.
+            left: `clamp(96px, ${50 + hovered.x / 2}%, calc(100% - 96px))`,
             top: `${50 + hovered.y / 2}%`,
           }}
         >
-          <div className="font-medium text-zinc-50">{hovered.name}</div>
-          <div className="hud mt-0.5 text-[9.5px] text-signal/80">
+          <div className="line-clamp-2 font-medium text-zinc-50">
+            {hovered.name}
+          </div>
+          <div className="hud mt-0.5 text-signal">
             Fit {hovered.score}
             {hovered.deadlineAt
               ? ` · ${Math.max(0, Math.ceil((hovered.deadlineAt - now) / 86_400_000))}d left`
@@ -242,6 +276,39 @@ export function RadarScope({
           </div>
         </div>
       )}
+    </div>
+  );
+}
+
+const LEGEND: [FitLevel, string][] = [
+  ["great", "Great"],
+  ["good", "Good"],
+  ["maybe", "Maybe"],
+  ["poor", "Poor"],
+];
+
+/** How to read the scope: the colour key and the two axes. */
+export function ScopeLegend() {
+  return (
+    <div className="hud mt-3 grid justify-items-center gap-1.5 text-mute">
+      <ul className="flex flex-wrap justify-center gap-x-4 gap-y-1">
+        {LEGEND.map(([level, label]) => (
+          <li key={level} className="flex items-center gap-1.5">
+            <span
+              aria-hidden
+              className="h-2 w-2 rounded-full"
+              style={{
+                background: COLOR[level],
+                boxShadow: `0 0 6px ${COLOR[level]}`,
+              }}
+            />
+            {label}
+          </li>
+        ))}
+      </ul>
+      <p className="text-center text-faint">
+        Closer = better fit · clockwise = more time
+      </p>
     </div>
   );
 }

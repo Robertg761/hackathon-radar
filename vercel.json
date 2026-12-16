@@ -1,4 +1,4 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
-  "buildCommand": "npx convex deploy --cmd 'npm run build'"
+  "buildCommand": "if [ \"$VERCEL_ENV\" = \"preview\" ]; then NEXT_PUBLIC_CONVEX_URL=https://determined-bird-271.convex.cloud npm run build; else npx convex deploy --cmd 'npm run build'; fi"
 }

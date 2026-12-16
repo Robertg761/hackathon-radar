@@ -1,10 +1,107 @@
 "use client";
 
 import { useAction, useMutation, useQuery } from "convex/react";
-import { useEffect, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { api } from "@/convex/_generated/api";
 import { timeAgo } from "./hooks";
+import { ChevronIcon, XIcon } from "./icons";
+import { useToast } from "./Toasts";
 import { useVisitorId } from "./visitor";
+
+/**
+ * Holds the control panels. On wide screens it is a sticky column beside the
+ * cards, so preferences stay in view while the list re-ranks. Below the `lg`
+ * breakpoint it is a drawer that slides in from the right, opened from the
+ * floating "Tune radar" button, so nobody has to scroll past every card to
+ * reach preferences, alerts or the calendar.
+ */
+export function ControlsDrawer({
+  open,
+  onClose,
+  children,
+}: {
+  open: boolean;
+  onClose: () => void;
+  children: React.ReactNode;
+}) {
+  const panel = useRef<HTMLElement>(null);
+  const closeButton = useRef<HTMLButtonElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    const wide = window.matchMedia("(min-width: 1024px)");
+    if (wide.matches) return onClose();
+    const opener = document.activeElement as HTMLElement | null;
+    document.body.style.overflow = "hidden";
+    const focusTimer = setTimeout(() => closeButton.current?.focus(), 50);
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") return onClose();
+      if (e.key !== "Tab" || !panel.current) return;
+      // Keep keyboard focus inside the open drawer.
+      const items = panel.current.querySelectorAll<HTMLElement>(
+        "a[href], button:not([disabled]), input, select, [tabindex='0']",
+      );
+      if (items.length === 0) return;
+      const first = items[0];
+      const last = items[items.length - 1];
+      if (e.shiftKey && document.activeElement === first) {
+        e.preventDefault();
+        last.focus();
+      } else if (!e.shiftKey && document.activeElement === last) {
+        e.preventDefault();
+        first.focus();
+      }
+    };
+    const onWide = () => wide.matches && onClose();
+    document.addEventListener("keydown", onKey);
+    wide.addEventListener("change", onWide);
+    return () => {
+      clearTimeout(focusTimer);
+      document.body.style.overflow = "";
+      document.removeEventListener("keydown", onKey);
+      wide.removeEventListener("change", onWide);
+      opener?.focus?.();
+    };
+  }, [open, onClose]);
+
+  return (
+    <>
+      <div
+        aria-hidden
+        onClick={onClose}
+        className={`drawer-backdrop fixed inset-0 z-40 bg-black/65 backdrop-blur-[2px] transition-opacity duration-300 lg:hidden ${
+          open ? "opacity-100" : "pointer-events-none opacity-0"
+        }`}
+      />
+      <aside
+        ref={panel}
+        id="controls"
+        aria-label="Radar controls"
+        className={`drawer fixed inset-y-0 right-0 z-50 flex w-[min(26rem,calc(100vw-2.5rem))] flex-col border-l border-edge bg-ink shadow-[-24px_0_60px_rgba(0,0,0,0.6)] transition-[translate,visibility] duration-300 ease-out lg:visible lg:sticky lg:inset-auto lg:top-4 lg:z-auto lg:max-h-[calc(100dvh-2rem)] lg:w-auto lg:translate-x-0 lg:self-start lg:border-0 lg:bg-transparent lg:shadow-none ${
+          open ? "visible translate-x-0" : "invisible translate-x-full"
+        }`}
+      >
+        <div className="flex items-center justify-between border-b border-line py-3 pr-3 pl-5 lg:hidden">
+          <h2 className="font-display text-sm font-bold tracking-tight">
+            TUNE <span className="text-signal">RADAR</span>
+          </h2>
+          <button
+            ref={closeButton}
+            type="button"
+            onClick={onClose}
+            aria-label="Close controls"
+            className="btn btn-quiet h-10 w-10 px-0"
+          >
+            <XIcon />
+          </button>
+        </div>
+        <div className="grid min-h-0 flex-1 grid-cols-1 content-start gap-3 overflow-x-hidden overflow-y-auto overscroll-contain p-4 [scrollbar-width:thin] lg:p-0">
+          {children}
+        </div>
+      </aside>
+    </>
+  );
+}
 
 export function Preferences() {
   const visitorId = useVisitorId();
@@ -13,20 +110,40 @@ export function Preferences() {
     visitorId ? { visitorId } : "skip",
   );
   const save = useMutation(api.preferences.update);
-  const update = (p: Omit<Parameters<typeof save>[0], "visitorId">) =>
-    visitorId ? save({ ...p, visitorId }) : undefined;
+  const toast = useToast();
+  const [saved, setSaved] = useState(0);
+  useEffect(() => {
+    if (!saved) return;
+    const t = setTimeout(() => setSaved(0), 2200);
+    return () => clearTimeout(t);
+  }, [saved]);
+  const update = async (p: Omit<Parameters<typeof save>[0], "visitorId">) => {
+    if (!visitorId) return;
+    try {
+      await save({ ...p, visitorId });
+      setSaved((n) => n + 1);
+    } catch {
+      toast({
+        key: "prefs",
+        tone: "coral",
+        label: "Couldn't save that",
+        text: "Your preference didn't change. Try again.",
+      });
+    }
+  };
   if (!prefs)
     return (
       <Panel title="Your preferences">
-        <Skeleton />
+        <Skeleton lines={5} />
       </Panel>
     );
   return (
     <Panel
       title="Your preferences"
-      hint="Yours alone, saved in this browser. Changes re-rank everything live."
+      hint="Yours alone. Changes re-rank the list live."
+      status={saved ? "Saved" : undefined}
     >
-      <div className="grid gap-3">
+      <div className="-my-1 grid">
         <Toggle
           label="Prefer online"
           checked={prefs.preferOnline}
@@ -42,27 +159,27 @@ export function Preferences() {
           checked={prefs.requireFreeStack}
           onChange={(v) => update({ requireFreeStack: v })}
         />
-        <Slider
-          key={`days-${prefs.minBuildDays}`}
-          label="Minimum days to build"
-          value={prefs.minBuildDays}
-          min={1}
-          max={21}
-          format={(v) => `${v} days`}
-          onCommit={(v) => update({ minBuildDays: v })}
-        />
-        <Slider
-          key={`prize-${prefs.prizeWeight}`}
-          label="Prize weight"
-          value={prefs.prizeWeight}
-          min={0}
-          max={2}
-          step={0.25}
-          format={(v) => `${v}×`}
-          onCommit={(v) => update({ prizeWeight: v })}
-        />
       </div>
-      <p className="text-xs text-zinc-500">
+      <Slider
+        key={`days-${prefs.minBuildDays}`}
+        label="Minimum days to build"
+        value={prefs.minBuildDays}
+        min={1}
+        max={21}
+        format={(v) => `${v} ${v === 1 ? "day" : "days"}`}
+        onCommit={(v) => update({ minBuildDays: v })}
+      />
+      <Slider
+        key={`prize-${prefs.prizeWeight}`}
+        label="Prize weight"
+        value={prefs.prizeWeight}
+        min={0}
+        max={2}
+        step={0.25}
+        format={(v) => (v === 0 ? "Ignore prizes" : `${v}×`)}
+        onCommit={(v) => update({ prizeWeight: v })}
+      />
+      <p className="text-xs text-mute">
         Eligibility is checked for {prefs.country}.
       </p>
     </Panel>
@@ -89,23 +206,26 @@ export function Learned({ refreshKey }: { refreshKey: number }) {
   return (
     <Panel
       title="What Radar has learned"
-      hint="From your likes, entries and dismissals, via Supermemory."
+      hint="From your reactions, via Supermemory."
     >
       {!state ? (
-        <Skeleton />
+        <Skeleton lines={3} />
       ) : !state.ready ? (
-        <p className="text-xs text-zinc-500">
+        <p className="text-sm text-mute">
           Supermemory isn&apos;t connected yet.
         </p>
       ) : state.lines.length === 0 ? (
-        <p className="text-xs text-zinc-500">
-          Like or dismiss a few hackathons and your taste shows up here.
+        <p className="text-sm text-mute">
+          Nothing yet. Like or dismiss a few hackathons and your taste shows up
+          here.
         </p>
       ) : (
-        <ul className="grid gap-2 text-sm text-zinc-300">
+        <ul className="grid gap-1.5 text-[13px] leading-snug text-zinc-200">
           {state.lines.map((l) => (
             <li key={l} className="flex gap-2">
-              <span className="text-signal">›</span>
+              <span aria-hidden className="text-violet-300">
+                ✦
+              </span>
               <span>{l}</span>
             </li>
           ))}
@@ -115,32 +235,46 @@ export function Learned({ refreshKey }: { refreshKey: number }) {
   );
 }
 
+const RUN_DOT: Record<string, string> = {
+  ok: "bg-signal",
+  running: "ping-soft bg-sky",
+  error: "bg-coral",
+};
+
 export function ScrapeLog({ now }: { now: number }) {
   const status = useQuery(api.scrapeState.status);
   if (!status)
     return (
       <Panel title="Scraper">
-        <Skeleton />
+        <Skeleton lines={4} />
       </Panel>
     );
+  const pct = Math.min(100, (100 * status.creditsUsed) / status.creditBudget);
   return (
     <Panel
       title="Scraper"
-      hint={`Sources: ${status.sources.map((s) => s.label).join(", ")}`}
+      hint={`Reading ${status.sources.map((s) => s.label).join(", ")}.`}
+      meta={status.runs[0] && now ? timeAgo(status.runs[0].startedAt, now) : ""}
+      defaultOpen={false}
     >
       <div>
-        <div className="mb-1 flex justify-between text-xs text-zinc-400">
+        <div className="mb-1.5 flex justify-between text-xs text-zinc-300">
           <span>Firecrawl credits this month</span>
           <span className="font-mono">
             {status.creditsUsed} / {status.creditBudget}
           </span>
         </div>
-        <div className="h-1.5 overflow-hidden rounded-full bg-line">
+        <div
+          role="progressbar"
+          aria-label="Firecrawl credits used this month"
+          aria-valuemin={0}
+          aria-valuemax={status.creditBudget}
+          aria-valuenow={status.creditsUsed}
+          className="h-1.5 overflow-hidden rounded-full bg-line"
+        >
           <div
-            className="h-full rounded-full bg-signal shadow-[0_0_8px_#5cffb0]"
-            style={{
-              width: `${Math.min(100, (100 * status.creditsUsed) / status.creditBudget)}%`,
-            }}
+            className={`h-full rounded-full ${pct > 85 ? "bg-amber" : "bg-signal shadow-[0_0_8px_#5cffb0]"}`}
+            style={{ width: `${pct}%` }}
           />
         </div>
       </div>
@@ -151,32 +285,25 @@ export function ScrapeLog({ now }: { now: number }) {
       )}
       <ul className="grid gap-1.5 text-xs">
         {status.runs.length === 0 && (
-          <li className="text-zinc-500">No scans yet.</li>
+          <li className="text-mute">No scans yet. Hit Scan now to run one.</li>
         )}
         {status.runs.map((r) => (
           <li key={r._id} className="flex items-center gap-2">
             <span
-              className={`h-1.5 w-1.5 rounded-full ${
-                r.status === "ok"
-                  ? "bg-signal"
-                  : r.status === "running"
-                    ? "ping-soft bg-sky"
-                    : r.status === "error"
-                      ? "bg-coral"
-                      : "bg-zinc-500"
-              }`}
+              aria-hidden
+              className={`h-1.5 w-1.5 shrink-0 rounded-full ${RUN_DOT[r.status] ?? "bg-zinc-500"}`}
             />
-            <span className="text-zinc-300">
-              {r.kind === "listing" ? r.source : `read ${r.note ?? r.source}`}
+            <span className="shrink-0 text-zinc-200">
+              {r.kind === "listing" ? r.source : "read"}
             </span>
-            <span className="truncate text-zinc-500">
-              {r.kind === "listing" && r.status === "ok"
-                ? `${r.found} found, ${r.inserted} new`
-                : r.status !== "ok"
-                  ? (r.note ?? r.status)
-                  : ""}
+            <span className="min-w-0 flex-1 truncate text-mute">
+              {r.kind !== "listing"
+                ? (r.note ?? r.source)
+                : r.status === "ok"
+                  ? `${r.found} found, ${r.inserted} new`
+                  : (r.note ?? r.status)}
             </span>
-            <span className="ml-auto shrink-0 text-zinc-600">
+            <span className="shrink-0 font-mono text-[11px] text-faint">
               {timeAgo(r.startedAt, now)}
             </span>
           </li>
@@ -189,22 +316,56 @@ export function ScrapeLog({ now }: { now: number }) {
 function Panel({
   title,
   hint,
+  status,
+  meta,
+  defaultOpen = true,
   children,
 }: {
   title: string;
   hint?: string;
+  /** Short confirmation shown beside the title, e.g. "Saved". */
+  status?: string;
+  /** Quiet summary shown beside the title while the panel is closed. */
+  meta?: string;
+  defaultOpen?: boolean;
   children: React.ReactNode;
 }) {
+  const [open, setOpen] = useState(defaultOpen);
+  const bodyId = useId();
   return (
-    <section className="rounded-md border border-line bg-panel/80 p-5">
-      <h2 className="hud flex items-center gap-2 text-zinc-200">
-        <span className="h-1 w-3 bg-signal" />
-        {title}
+    <section className="rounded-md border border-line bg-panel/85">
+      <h2>
+        <button
+          type="button"
+          onClick={() => setOpen((o) => !o)}
+          aria-expanded={open}
+          aria-controls={bodyId}
+          className="hud group flex w-full items-center gap-2 rounded-md px-4 py-3 text-left text-zinc-100 sm:px-5"
+        >
+          <span aria-hidden className="h-1 w-3 shrink-0 bg-signal" />
+          <span className="min-w-0 truncate">{title}</span>
+          <span
+            role="status"
+            className="ml-auto shrink-0 tracking-[0.08em] text-signal"
+          >
+            {status}
+          </span>
+          {!open && meta && !status && (
+            <span className="shrink-0 tracking-[0.08em] text-faint">
+              {meta}
+            </span>
+          )}
+          <ChevronIcon
+            className={`h-3.5 w-3.5 shrink-0 text-faint transition group-hover:text-zinc-100 ${open ? "rotate-180" : ""}`}
+          />
+        </button>
       </h2>
-      {hint && (
-        <p className="mt-1.5 text-xs leading-relaxed text-zinc-500">{hint}</p>
-      )}
-      <div className="mt-4 grid gap-3">{children}</div>
+      <div id={bodyId} hidden={!open} className="reveal px-4 pb-4 sm:px-5">
+        {hint && (
+          <p className="-mt-1 text-xs leading-relaxed text-mute">{hint}</p>
+        )}
+        <div className="mt-3 grid gap-3">{children}</div>
+      </div>
     </section>
   );
 }
@@ -219,19 +380,23 @@ function Toggle({
   onChange: (v: boolean) => void;
 }) {
   return (
-    <label className="flex cursor-pointer items-center justify-between gap-3 text-sm text-zinc-300">
+    <button
+      type="button"
+      role="switch"
+      aria-checked={checked}
+      onClick={() => onChange(!checked)}
+      className="group -mx-2 flex min-h-11 items-center lg:min-h-9 justify-between gap-3 rounded-md px-2 text-left text-sm text-zinc-200 transition hover:bg-white/[0.03] hover:text-zinc-50"
+    >
       {label}
-      <button
-        role="switch"
-        aria-checked={checked}
-        onClick={() => onChange(!checked)}
-        className={`relative h-5 w-9 shrink-0 rounded-sm border transition ${checked ? "border-signal/70 bg-signal/20" : "border-line bg-black/40"}`}
+      <span
+        aria-hidden
+        className={`relative h-[22px] w-10 shrink-0 rounded-[5px] border transition-colors ${checked ? "border-signal/70 bg-signal/20" : "border-edge bg-black/40 group-hover:border-zinc-500"}`}
       >
         <span
-          className={`absolute top-[2px] h-3.5 w-3.5 rounded-[2px] transition-all ${checked ? "left-[17px] bg-signal shadow-[0_0_8px_#5cffb0]" : "left-[2px] bg-zinc-600"}`}
+          className={`absolute top-[2px] h-4 w-4 rounded-[3px] transition-all ${checked ? "left-[19px] bg-signal shadow-[0_0_8px_#5cffb0]" : "left-[2px] bg-zinc-500"}`}
         />
-      </button>
-    </label>
+      </span>
+    </button>
   );
 }
 
@@ -253,9 +418,12 @@ function Slider({
   onCommit: (v: number) => void;
 }) {
   const [local, setLocal] = useState(value);
+  const commit = () => {
+    if (local !== value) onCommit(local);
+  };
   return (
-    <label className="grid gap-1 text-sm text-zinc-300">
-      <span className="flex justify-between">
+    <label className="grid gap-1 text-sm text-zinc-200">
+      <span className="flex items-baseline justify-between gap-3">
         {label}
         <span className="font-mono text-xs text-signal">{format(local)}</span>
       </span>
@@ -265,40 +433,75 @@ function Slider({
         max={max}
         step={step}
         value={local}
+        aria-valuetext={format(local)}
         onChange={(e) => setLocal(Number(e.target.value))}
-        onPointerUp={() => onCommit(local)}
-        onKeyUp={() => onCommit(local)}
-        className="accent-[#5cffb0]"
+        onPointerUp={commit}
+        onKeyUp={commit}
+        onBlur={commit}
+        className="slider"
+        style={{
+          ["--fill" as string]: `${((local - min) / (max - min)) * 100}%`,
+        }}
       />
     </label>
   );
 }
 
-function Skeleton() {
-  return <div className="h-16 animate-pulse rounded-sm bg-white/[0.04]" />;
+function Skeleton({ lines = 3 }: { lines?: number }) {
+  return (
+    <div aria-hidden className="grid gap-2.5">
+      {Array.from({ length: lines }).map((_, i) => (
+        <div
+          key={i}
+          className="skeleton h-3.5"
+          style={{ width: `${[92, 70, 84, 58, 76][i % 5]}%` }}
+        />
+      ))}
+    </div>
+  );
 }
+
+const EMAIL_HINT =
+  "A welcome email now, then one a day when new great fits show up.";
 
 export function EmailAlerts() {
   const visitorId = useVisitorId();
   const state = useQuery(api.alerts.mine, visitorId ? { visitorId } : "skip");
   const subscribe = useMutation(api.alerts.subscribe);
   const unsubscribe = useMutation(api.alerts.unsubscribe);
+  const toast = useToast();
   const [email, setEmail] = useState("");
+  const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  if (!state || !visitorId) return null;
+  if (!state || !visitorId)
+    return (
+      <Panel title="Email alerts">
+        <Skeleton lines={2} />
+      </Panel>
+    );
   return (
-    <Panel
-      title="Email alerts"
-      hint="A welcome email now, then a daily email when new great fits show up, ranked your way."
-    >
+    <Panel title="Email alerts" hint={EMAIL_HINT}>
       {state.email ? (
         <div className="flex items-center justify-between gap-2 text-sm">
-          <span className="truncate text-zinc-300">
-            Sending to {state.email}
+          <span className="flex min-w-0 items-center gap-2 text-zinc-200">
+            <span
+              aria-hidden
+              className="h-1.5 w-1.5 shrink-0 rounded-full bg-signal shadow-[0_0_8px_#5cffb0]"
+            />
+            <span className="truncate">Sending to {state.email}</span>
           </span>
           <button
-            onClick={() => unsubscribe({ visitorId })}
-            className="shrink-0 text-xs text-zinc-500 hover:text-zinc-200"
+            type="button"
+            onClick={async () => {
+              await unsubscribe({ visitorId });
+              toast({
+                key: "email",
+                tone: "neutral",
+                label: "Unsubscribed",
+                text: "No more alert emails from Radar.",
+              });
+            }}
+            className="btn btn-quiet btn-sm shrink-0 text-xs"
           >
             Unsubscribe
           </button>
@@ -309,9 +512,15 @@ export function EmailAlerts() {
           onSubmit={async (e) => {
             e.preventDefault();
             setError(null);
+            setBusy(true);
             try {
               await subscribe({ visitorId, email });
               setEmail("");
+              toast({
+                key: "email",
+                label: "Email alerts on",
+                text: "A welcome email with your current great fits is on its way.",
+              });
             } catch (err) {
               setError(
                 err instanceof Error
@@ -320,25 +529,37 @@ export function EmailAlerts() {
                       .split("\n")[0]
                   : "Couldn't subscribe",
               );
+            } finally {
+              setBusy(false);
             }
           }}
         >
           <input
             type="email"
             required
+            autoComplete="email"
+            aria-label="Email address"
+            aria-invalid={error ? true : undefined}
             value={email}
             onChange={(e) => setEmail(e.target.value)}
             placeholder="you@example.com"
-            className="min-w-0 flex-1 rounded-md border border-line bg-black/40 px-3 py-1.5 text-sm outline-none placeholder:text-zinc-600 focus:border-signal/60"
+            className="field min-w-0 flex-1"
           />
-          <button className="rounded-md bg-signal px-3 py-1.5 font-display text-[11px] font-bold text-ink hover:brightness-110">
-            SUBSCRIBE
+          <button
+            disabled={busy}
+            className="btn btn-signal shrink-0 text-[11px] tracking-wide"
+          >
+            {busy ? "SENDING…" : "SUBSCRIBE"}
           </button>
         </form>
       )}
-      {error && <p className="text-xs text-coral">{error}</p>}
+      {error && (
+        <p role="alert" className="text-xs text-coral">
+          {error}
+        </p>
+      )}
       {!state.ready && (
-        <p className="text-xs text-zinc-500">
+        <p className="text-xs text-mute">
           Email sending isn&apos;t switched on yet; you&apos;ll get emails once
           it is.
         </p>
@@ -360,45 +581,59 @@ export function CalendarFeed() {
   );
   const create = useMutation(api.calendar.createFeed);
   const [copied, setCopied] = useState(false);
-  if (token === undefined || !visitorId || !SITE_URL) return null;
+  if (!SITE_URL) return null;
+  if (token === undefined || !visitorId)
+    return (
+      <Panel title="Deadline calendar">
+        <Skeleton lines={2} />
+      </Panel>
+    );
   const https = token ? `${SITE_URL}/calendar.ics?token=${token}` : "";
   const webcal = https.replace(/^https:/, "webcal:");
   return (
     <Panel
       title="Deadline calendar"
-      hint="Liked and entered hackathons in your calendar, with a reminder a day before. Updates on its own."
+      hint="Liked and entered deadlines in your own calendar, with a reminder the day before."
     >
       {token ? (
-        <div className="flex flex-wrap gap-2 text-xs">
+        <div className="flex flex-wrap gap-2 text-xs [&>*]:flex-1 [&>*]:px-2.5">
           <a
             href={`https://calendar.google.com/calendar/r?cid=${encodeURIComponent(webcal)}`}
             target="_blank"
             rel="noreferrer"
-            className="rounded-md border border-line px-3 py-1.5 text-zinc-200 hover:border-signal/50"
+            aria-label="Add to Google Calendar"
+            className="btn btn-sm"
           >
-            Google Calendar
+            Google
           </a>
           <a
             href={webcal}
-            className="rounded-md border border-line px-3 py-1.5 text-zinc-200 hover:border-signal/50"
+            aria-label="Add to Apple Calendar or Outlook"
+            className="btn btn-sm"
           >
             Apple / Outlook
           </a>
           <button
+            type="button"
             onClick={async () => {
-              await navigator.clipboard.writeText(https);
-              setCopied(true);
-              setTimeout(() => setCopied(false), 2000);
+              try {
+                await navigator.clipboard.writeText(https);
+                setCopied(true);
+                setTimeout(() => setCopied(false), 2000);
+              } catch {
+                window.prompt("Copy your calendar link", https);
+              }
             }}
-            className="rounded-md border border-line px-3 py-1.5 text-zinc-400 hover:border-signal/50 hover:text-zinc-200"
+            className={`btn btn-sm ${copied ? "btn-on" : ""}`}
           >
-            {copied ? "Copied" : "Copy link"}
+            {copied ? "Copied ✓" : "Copy link"}
           </button>
         </div>
       ) : (
         <button
+          type="button"
           onClick={() => create({ visitorId })}
-          className="self-start rounded-md border border-signal/50 px-3 py-1.5 text-xs font-medium text-signal hover:bg-signal/10"
+          className="btn btn-on btn-sm w-full text-xs font-medium"
         >
           Make my calendar link
         </button>

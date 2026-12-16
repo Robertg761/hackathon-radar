@@ -15,13 +15,13 @@ export default function GlobalError({
   }, [error]);
   return (
     <html lang="en">
-      <body style={{ background: "#09090b", color: "#e4e4e7", fontFamily: "system-ui, sans-serif", display: "grid", placeItems: "center", minHeight: "100vh", margin: 0 }}>
+      <body style={{ background: "#04070a", color: "#e4e4e7", fontFamily: "system-ui, sans-serif", display: "grid", placeItems: "center", minHeight: "100vh", margin: 0 }}>
         <div style={{ textAlign: "center", maxWidth: 360, padding: 24 }}>
           <h1 style={{ fontSize: 18 }}>Hackathon Radar hit a snag</h1>
-          <p style={{ color: "#a1a1aa", fontSize: 14 }}>The error has been reported.</p>
+          <p style={{ color: "#93a5a8", fontSize: 14 }}>The error has been reported.</p>
           <button
             onClick={() => retry()}
-            style={{ marginTop: 8, padding: "8px 16px", borderRadius: 8, border: 0, background: "#34d399", fontWeight: 600, cursor: "pointer" }}
+            style={{ marginTop: 8, padding: "8px 16px", borderRadius: 6, border: 0, background: "#5cffb0", color: "#04070a", fontWeight: 700, cursor: "pointer" }}
           >
             Try again
           </button>
