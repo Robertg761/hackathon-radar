@@ -37,30 +37,40 @@ export function Intro({
   return (
     <section
       id="intro"
-      className="card-in brackets mb-8 rounded-md border border-line bg-panel/70 p-5 sm:p-6"
+      aria-labelledby="intro-title"
+      className="card-in brackets mb-8 scroll-mt-4 rounded-md border border-line bg-panel/70 p-4 sm:p-6"
     >
-      <div className="flex items-start justify-between gap-4">
-        <p className="hud text-signal">How it works</p>
+      <div className="flex items-center justify-between gap-4">
+        <h2 id="intro-title" className="hud text-signal">
+          How it works
+        </h2>
         <button
+          type="button"
           onClick={onClose}
-          className="hud shrink-0 rounded-md border border-signal/50 px-3 py-1.5 text-signal hover:bg-signal/10"
+          className="btn btn-on btn-sm hud shrink-0"
         >
           Got it
         </button>
       </div>
-      <ol className="mt-4 grid gap-5 sm:grid-cols-3 sm:gap-6">
+      <ol className="mt-4 grid gap-4 sm:mt-5 sm:grid-cols-3 sm:gap-0 sm:divide-x sm:divide-line">
         {STEPS.map((s) => (
-          <li key={s.n} className="border-l border-line pl-4">
-            <div className="flex items-baseline gap-3">
-              <span className="font-display text-2xl font-bold text-signal/90">
-                {s.n}
-              </span>
-              <span className="hud text-zinc-500">{s.tag}</span>
+          <li
+            key={s.n}
+            className="flex gap-3.5 sm:block sm:px-6 sm:first:pl-0 sm:last:pr-0"
+          >
+            <span
+              aria-hidden
+              className="w-9 shrink-0 font-display text-xl leading-7 font-bold text-signal sm:text-2xl"
+            >
+              {s.n}
+            </span>
+            <div className="min-w-0 sm:mt-2">
+              <p className="flex flex-wrap items-baseline gap-x-2.5 gap-y-0.5">
+                <span className="font-medium text-zinc-50">{s.title}</span>
+                <span className="hud text-mute">{s.tag}</span>
+              </p>
+              <p className="mt-1 text-sm leading-relaxed text-mute">{s.body}</p>
             </div>
-            <p className="mt-2 font-medium text-zinc-100">{s.title}</p>
-            <p className="mt-1 text-sm leading-relaxed text-zinc-400">
-              {s.body}
-            </p>
           </li>
         ))}
       </ol>
