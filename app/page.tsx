@@ -12,6 +12,7 @@ import {
   type FilterState,
 } from "./components/Filters";
 import { Intro, useIntro } from "./components/Intro";
+import { useGreatFitNotifications } from "./components/notify";
 import { timeAgo, useNow } from "./components/hooks";
 import { VisitorProvider, useVisitorId } from "./components/visitor";
 
@@ -108,6 +109,10 @@ function Radar() {
     };
   }, [hackathons, view]);
   const lastScan = status?.runs.find((r) => r.status === "ok")?.startedAt;
+  const notify = useGreatFitNotifications(
+    view === "matches" ? hackathons : undefined,
+    newIds,
+  );
 
   return (
     <div className="mx-auto max-w-7xl px-5 py-8 sm:px-8">
@@ -136,6 +141,19 @@ function Radar() {
             </span>
             Live · scanned {timeAgo(lastScan, now)}
           </span>
+        )}
+        {notify.supported && (
+          <button
+            onClick={() => void notify.toggle()}
+            title="Browser notification when a new great fit appears while this tab is open"
+            className={`rounded-xl border px-3 py-2 text-sm transition ${
+              notify.enabled
+                ? "border-emerald-500/60 bg-emerald-500/10 text-emerald-200"
+                : "border-zinc-700 bg-zinc-900 text-zinc-300 hover:border-zinc-500"
+            }`}
+          >
+            {notify.enabled ? "🔔 Alerts on" : "🔕 Alert me"}
+          </button>
         )}
         <button
           disabled={scanning}

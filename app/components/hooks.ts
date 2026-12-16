@@ -19,7 +19,8 @@ export function useNow(ms = 1000) {
 }
 
 export function countdown(deadlineAt: number | undefined, now: number) {
-  if (deadlineAt === undefined) return { text: "Deadline unknown", tone: "muted" as const };
+  if (deadlineAt === undefined)
+    return { text: "Deadline unknown", tone: "muted" as const };
   if (now === 0) return { text: "", tone: "muted" as const };
   const ms = deadlineAt - now;
   if (ms <= 0) return { text: "Closed", tone: "bad" as const };
@@ -28,7 +29,15 @@ export function countdown(deadlineAt: number | undefined, now: number) {
   const m = Math.floor((ms % 3_600_000) / 60_000);
   const s = Math.floor((ms % 60_000) / 1000);
   const text = d > 0 ? `${d}d ${h}h ${m}m left` : `${h}h ${m}m ${s}s left`;
-  return { text, tone: d >= 7 ? ("good" as const) : d >= 3 ? ("warn" as const) : ("bad" as const) };
+  return {
+    text,
+    tone:
+      d >= 7
+        ? ("good" as const)
+        : d >= 3
+          ? ("warn" as const)
+          : ("bad" as const),
+  };
 }
 
 export function timeAgo(t: number, now: number) {
@@ -42,5 +51,8 @@ export function timeAgo(t: number, now: number) {
 
 export function shortDate(t: number | undefined) {
   if (t === undefined) return undefined;
-  return new Date(t).toLocaleDateString(undefined, { month: "short", day: "numeric" });
+  return new Date(t).toLocaleDateString(undefined, {
+    month: "short",
+    day: "numeric",
+  });
 }

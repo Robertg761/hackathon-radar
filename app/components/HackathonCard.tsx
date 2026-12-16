@@ -4,6 +4,7 @@ import { useMutation } from "convex/react";
 import { useState } from "react";
 import { api } from "@/convex/_generated/api";
 import type { Doc } from "@/convex/_generated/dataModel";
+import { fitSummary } from "@/convex/lib/fit";
 import { countdown, shortDate } from "./hooks";
 import { useVisitorId } from "./visitor";
 
@@ -62,6 +63,7 @@ export function HackathonCard({
   if (h.teamRules) badges.push({ label: h.teamRules, tone: "muted" });
 
   const sites = [...new Set(h.sources.map((s) => s.site))];
+  const fit = fitSummary(h.score, h.scoreReasons);
 
   return (
     <article
@@ -109,8 +111,30 @@ export function HackathonCard({
         </div>
       </div>
 
+      <p className="mt-3 text-sm leading-snug">
+        <span className={`font-semibold ${FIT_TONE[fit.level]}`}>
+          {fit.label}
+        </span>
+        {fit.pros.length > 0 && (
+          <span className="text-zinc-300">: {fit.pros.join(", ")}.</span>
+        )}
+        {fit.cons.length > 0 && (
+          <span className="text-rose-300/90"> But {fit.cons.join(", ")}.</span>
+        )}
+      </p>
+      {fit.taste && (
+        <p
+          className={`mt-1.5 flex items-center gap-1.5 text-xs ${
+            fit.taste.positive ? "text-violet-300" : "text-zinc-500"
+          }`}
+          title="Learned from your likes and dismissals with Supermemory"
+        >
+          <span aria-hidden>✦</span>
+          {fit.taste.text}
+        </p>
+      )}
       {h.tagline && (
-        <p className="mt-3 line-clamp-2 text-sm text-zinc-300">{h.tagline}</p>
+        <p className="mt-2 line-clamp-2 text-sm text-zinc-400">{h.tagline}</p>
       )}
 
       <div className="mt-3 flex flex-wrap gap-1.5">
@@ -339,6 +363,13 @@ function ScoreRing({ score }: { score: number }) {
     </div>
   );
 }
+
+const FIT_TONE = {
+  great: "text-emerald-300",
+  good: "text-lime-300",
+  maybe: "text-amber-300",
+  poor: "text-rose-300",
+} as const;
 
 const SITE_LABELS: Record<string, string> = {
   devpost: "Devpost",

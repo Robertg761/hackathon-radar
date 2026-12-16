@@ -53,3 +53,19 @@ describe("scoreHackathon", () => {
     expect(liked.score - plain.score).toBe(12);
   });
 });
+
+import { fitSummary } from "../convex/lib/fit";
+
+describe("fitSummary", () => {
+  it("leads with the strongest reasons and calls out deal-breakers", () => {
+    const { score, reasons } = scoreHackathon(
+      { ...base, format: "in_person", tasteBoost: 10, tasteReason: "Similar to one you liked: X" },
+      DEFAULT_PREFERENCES,
+      NOW,
+    );
+    const f = fitSummary(score, reasons);
+    expect(f.pros[0]).toBe("$10k in prizes");
+    expect(f.cons).toContain("in person only");
+    expect(f.taste).toEqual({ text: "Similar to one you liked: X", positive: true });
+  });
+});
