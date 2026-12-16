@@ -78,7 +78,29 @@ export function HackathonCard({
   // The pressed state shows at once; the server confirms a moment later.
   const [pending, setPending] = useState<Status | "none" | null>(null);
   const dismissButton = useRef<HTMLButtonElement>(null);
+  const card = useRef<HTMLElement>(null);
   const cd = countdown(h.deadlineAt, now);
+
+  // In a single column the score breakdown opens inside the card. In two
+  // columns that would stretch the card beside it, so there it hangs below
+  // the card as a tray over whatever is underneath, and closes on a click
+  // anywhere outside the card. Escape closes it in both layouts.
+  useEffect(() => {
+    if (!showWhy) return;
+    const onDown = (e: PointerEvent) => {
+      if (!window.matchMedia(COLS2_QUERY).matches) return;
+      if (!card.current?.contains(e.target as Node)) setShowWhy(false);
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setShowWhy(false);
+    };
+    document.addEventListener("pointerdown", onDown);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("pointerdown", onDown);
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [showWhy]);
 
   const serverStatus = h.myStatus as Status | undefined;
   const status =
@@ -141,21 +163,32 @@ export function HackathonCard({
 
   return (
     <article
+      ref={card}
       aria-label={`${h.name}. ${fit.label}, score ${h.score}.`}
-      className={`card-in brackets brackets-r group @container relative flex h-full flex-col overflow-hidden rounded-md border bg-panel/85 transition-colors hover:bg-panel ${
+      className={`card-in brackets brackets-r group @container relative flex h-full flex-col rounded-md border transition-colors ${
         isNew ? "border-signal/45" : "border-line hover:border-edge"
-      } ${dismissing ? "min-h-[21rem]" : ""}`}
+      } ${dismissing ? "min-h-[21rem]" : ""} ${
+        showWhy
+          ? "bg-panel cols2:z-20 cols2:rounded-b-none"
+          : "bg-panel/85 hover:bg-panel"
+      }`}
       style={{
         animationDelay: `${Math.min(index, 12) * 35}ms`,
         ["--bracket" as string]: color,
       }}
     >
-      {isNew && <span aria-hidden className="scan-line" />}
+      {/* Decoration is clipped to the card; the card itself is not, so the
+          breakdown tray and tooltips can extend past its edges. */}
       <span
         aria-hidden
-        className="absolute inset-y-0 left-0 w-[3px]"
-        style={{ background: color, boxShadow: `0 0 14px ${color}` }}
-      />
+        className="pointer-events-none absolute inset-0 overflow-hidden rounded-[inherit]"
+      >
+        {isNew && <span className="scan-line" />}
+        <span
+          className="absolute inset-y-0 left-0 w-[3px]"
+          style={{ background: color, boxShadow: `0 0 14px ${color}` }}
+        />
+      </span>
       {/* While the dismiss panel covers the card, nothing under it can be
           focused or clicked. */}
       <div
@@ -310,15 +343,6 @@ export function HackathonCard({
             </ul>
           )}
 
-          {showWhy && (
-            <ScoreBreakdown
-              id={whyId}
-              score={h.score}
-              reasons={h.scoreReasons}
-              enriched={Boolean(h.enrichedAt)}
-            />
-          )}
-
           <div className="mt-3 flex items-center gap-1.5 sm:mt-4">
             <button
               type="button"
@@ -359,7 +383,9 @@ export function HackathonCard({
             </IconButton>
             <IconButton
               label={
-                status === "entered" ? "Entered. Unmark entered" : "Mark entered"
+                status === "entered"
+                  ? "Entered. Unmark entered"
+                  : "Mark entered"
               }
               tip={status === "entered" ? "Unmark entered" : "I entered this"}
               tone="sky"
@@ -393,6 +419,16 @@ export function HackathonCard({
           </div>
         </div>
       </div>
+
+      {showWhy && !dismissing && (
+        <ScoreBreakdown
+          id={whyId}
+          score={h.score}
+          reasons={h.scoreReasons}
+          enriched={Boolean(h.enrichedAt)}
+          color={color}
+        />
+      )}
 
       {dismissing && (
         <DismissPanel
@@ -448,9 +484,7 @@ function feedback(kind: Kind, before: Status | undefined, name: string) {
               ? "No longer marked entered"
               : "Like removed",
         text:
-          before === "dismissed"
-            ? `${name} is back in your matches.`
-            : name,
+          before === "dismissed" ? `${name} is back in your matches.` : name,
       };
   }
 }
@@ -478,7 +512,7 @@ function DismissPanel({
       onKeyDown={(e) => {
         if (e.key === "Escape") onCancel();
       }}
-      className="reveal absolute inset-0 z-10 flex flex-col overflow-y-auto bg-ink/[0.97] p-4 pl-5 backdrop-blur-sm sm:p-5 sm:pl-6"
+      className="reveal absolute inset-0 z-10 flex flex-col overflow-y-auto rounded-[inherit] bg-ink/[0.97] p-4 pl-5 backdrop-blur-sm sm:p-5 sm:pl-6"
     >
       <p id={titleId} className="line-clamp-2 text-sm font-medium text-zinc-50">
         Why dismiss {name}?
@@ -516,7 +550,11 @@ function DismissPanel({
         className="field mt-3 shrink-0"
       />
       <div className="mt-auto flex justify-end gap-2 pt-3">
-        <button type="button" onClick={onCancel} className="btn btn-quiet btn-sm text-sm">
+        <button
+          type="button"
+          onClick={onCancel}
+          className="btn btn-quiet btn-sm text-sm"
+        >
           Cancel
         </button>
         <button
@@ -536,57 +574,66 @@ function ScoreBreakdown({
   score,
   reasons,
   enriched,
+  color,
 }: {
   id: string;
   score: number;
   reasons: { label: string; points: number }[];
   enriched: boolean;
+  color: string;
 }) {
   const max = Math.max(1, ...reasons.map((r) => Math.abs(r.points)));
   return (
     <div
       id={id}
-      className="reveal mt-3 rounded-md border border-line bg-black/35 p-3 text-xs"
+      className="reveal relative overflow-hidden rounded-b-md border-inherit bg-panel px-4 pb-4 pl-5 text-xs sm:px-5 sm:pl-6 cols2:absolute cols2:-inset-x-px cols2:top-full cols2:border cols2:border-t-0 cols2:pt-1 cols2:shadow-[0_28px_50px_-10px_rgba(0,0,0,0.9)]"
     >
-      <p className="hud flex justify-between text-faint">
-        <span>Score breakdown</span>
-        <span>Points</span>
-      </p>
-      <ul className="mt-2 grid gap-1.5">
-        <li className="flex items-center justify-between gap-3 text-mute">
-          <span>Every hackathon starts at</span>
-          <span className="font-mono">50</span>
-        </li>
-        {reasons.map((r) => (
-          <li key={r.label} className="flex items-center gap-3">
-            <span className="min-w-0 flex-1 text-zinc-200">{r.label}</span>
-            <span
-              aria-hidden
-              className="hidden h-1 w-14 shrink-0 overflow-hidden rounded-full bg-line min-[380px]:block"
-            >
-              <span
-                className={`block h-full rounded-full ${r.points >= 0 ? "bg-signal" : "bg-coral"}`}
-                style={{ width: `${(Math.abs(r.points) / max) * 100}%` }}
-              />
-            </span>
-            <span
-              className={`w-8 shrink-0 text-right font-mono ${r.points >= 0 ? "text-signal" : "text-coral"}`}
-            >
-              {r.points > 0 ? "+" : r.points < 0 ? "−" : ""}
-              {Math.abs(r.points)}
-            </span>
-          </li>
-        ))}
-        <li className="mt-0.5 flex justify-between gap-3 border-t border-line pt-2 font-medium">
-          <span className="text-zinc-100">Fit score</span>
-          <span className="font-mono text-zinc-50">{score}</span>
-        </li>
-      </ul>
-      {!enriched && (
-        <p className="mt-2 text-mute">
-          Rules page not read yet; eligibility may change.
+      <span
+        aria-hidden
+        className="absolute inset-y-0 left-0 hidden w-[3px] cols2:block"
+        style={{ background: color, boxShadow: `0 0 14px ${color}` }}
+      />
+      <div className="border-t border-line pt-3">
+        <p className="hud flex justify-between text-faint">
+          <span>Score breakdown</span>
+          <span>Points</span>
         </p>
-      )}
+        <ul className="mt-2 grid gap-1.5">
+          <li className="flex items-center justify-between gap-3 text-mute">
+            <span>Every hackathon starts at</span>
+            <span className="font-mono">50</span>
+          </li>
+          {reasons.map((r) => (
+            <li key={r.label} className="flex items-center gap-3">
+              <span className="min-w-0 flex-1 text-zinc-200">{r.label}</span>
+              <span
+                aria-hidden
+                className="hidden h-1 w-14 shrink-0 overflow-hidden rounded-full bg-line min-[380px]:block"
+              >
+                <span
+                  className={`block h-full rounded-full ${r.points >= 0 ? "bg-signal" : "bg-coral"}`}
+                  style={{ width: `${(Math.abs(r.points) / max) * 100}%` }}
+                />
+              </span>
+              <span
+                className={`w-8 shrink-0 text-right font-mono ${r.points >= 0 ? "text-signal" : "text-coral"}`}
+              >
+                {r.points > 0 ? "+" : r.points < 0 ? "−" : ""}
+                {Math.abs(r.points)}
+              </span>
+            </li>
+          ))}
+          <li className="mt-0.5 flex justify-between gap-3 border-t border-line pt-2 font-medium">
+            <span className="text-zinc-100">Fit score</span>
+            <span className="font-mono text-zinc-50">{score}</span>
+          </li>
+        </ul>
+        {!enriched && (
+          <p className="mt-2 text-mute">
+            Rules page not read yet; eligibility may change.
+          </p>
+        )}
+      </div>
     </div>
   );
 }
@@ -718,7 +765,7 @@ function ScoreRing({
           {score}
         </span>
       </span>
-      <span className="hud flex items-center gap-0.5 text-[10px] tracking-[0.1em] text-mute transition-colors group-hover/ring:text-signal @[26rem]:hidden">
+      <span className="hud flex items-center gap-0.5 tracking-[0.1em] text-mute transition-colors group-hover/ring:text-signal @[26rem]:hidden">
         Why
         <ChevronIcon
           className={`h-2.5 w-2.5 transition-transform ${open ? "rotate-180" : ""}`}
@@ -727,6 +774,10 @@ function ScoreRing({
     </button>
   );
 }
+
+/** Where the card grid has two columns. Mirrors `cols2:` in globals.css. */
+const COLS2_QUERY =
+  "(min-width: 48rem) and (max-width: 63.999rem), (min-width: 80rem)";
 
 const LEVEL_COLOR = {
   great: "#5cffb0",

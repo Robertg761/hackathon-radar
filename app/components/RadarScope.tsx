@@ -268,7 +268,7 @@ export function RadarScope({
           <div className="line-clamp-2 font-medium text-zinc-50">
             {hovered.name}
           </div>
-          <div className="hud mt-0.5 text-[10px] text-signal">
+          <div className="hud mt-0.5 text-signal">
             Fit {hovered.score}
             {hovered.deadlineAt
               ? ` · ${Math.max(0, Math.ceil((hovered.deadlineAt - now) / 86_400_000))}d left`

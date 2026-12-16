@@ -25,6 +25,16 @@
   --color-sky: #6cc7ff;
 }
 
+/* `cols2:` applies wherever the card grid has two columns: tablets
+   (768-1023px, sidebar in a drawer) and wide desktops (1280px and up).
+   Between those the sidebar takes the room and cards go back to one column.
+   Keep in step with COLS2_QUERY in HackathonCard.tsx. */
+@custom-variant cols2 {
+  @media (min-width: 48rem) and (max-width: 63.999rem), (min-width: 80rem) {
+    @slot;
+  }
+}
+
 html {
   color-scheme: dark;
   scroll-behavior: smooth;
