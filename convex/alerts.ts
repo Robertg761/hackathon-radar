@@ -1,0 +1,131 @@
+// Email alerts: visitors opt in with an address, and a daily cron emails each
+// of them the new great fits (scored with their own preferences and taste).
+
+import { v } from "convex/values";
+import { internalMutation, internalQuery, mutation, query } from "./_generated/server";
+import { fitSummary } from "./lib/fit";
+import { rankForVisitor } from "./lib/rank";
+import { checkVisitorId, visitorIdArg } from "./lib/visitor";
+
+const GREAT_FIT = 110;
+const MAX_PER_EMAIL = 6;
+const EMAIL_RE = /^[^\s@]{1,64}@[^\s@]{1,190}\.[a-z]{2,}$/i;
+
+export const mine = query({
+  args: { visitorId: visitorIdArg },
+  handler: async (ctx, { visitorId }) => {
+    checkVisitorId(visitorId);
+    const sub = await ctx.db
+      .query("alertSubscriptions")
+      .withIndex("by_visitor", (q) => q.eq("visitorId", visitorId))
+      .unique();
+    return {
+      email: sub?.active ? sub.email : null,
+      ready: Boolean(process.env.RESEND_API_KEY),
+    };
+  },
+});
+
+export const subscribe = mutation({
+  args: { visitorId: visitorIdArg, email: v.string() },
+  handler: async (ctx, { visitorId, email }) => {
+    checkVisitorId(visitorId);
+    const clean = email.trim().toLowerCase();
+    if (!EMAIL_RE.test(clean)) throw new Error("That doesn't look like an email address.");
+    const existing = await ctx.db
+      .query("alertSubscriptions")
+      .withIndex("by_visitor", (q) => q.eq("visitorId", visitorId))
+      .unique();
+    // Start from now, so the first email only has matches found after signing up.
+    const now = Date.now();
+    if (existing) {
+      await ctx.db.patch(existing._id, { email: clean, active: true, lastSentAt: now });
+    } else {
+      await ctx.db.insert("alertSubscriptions", {
+        visitorId,
+        email: clean,
+        token: crypto.randomUUID(),
+        active: true,
+        createdAt: now,
+        lastSentAt: now,
+      });
+    }
+  },
+});
+
+export const unsubscribe = mutation({
+  args: { visitorId: visitorIdArg },
+  handler: async (ctx, { visitorId }) => {
+    checkVisitorId(visitorId);
+    const sub = await ctx.db
+      .query("alertSubscriptions")
+      .withIndex("by_visitor", (q) => q.eq("visitorId", visitorId))
+      .unique();
+    if (sub) await ctx.db.patch(sub._id, { active: false });
+  },
+});
+
+/** One-click unsubscribe from the email link. */
+export const unsubscribeByToken = internalMutation({
+  args: { token: v.string() },
+  handler: async (ctx, { token }) => {
+    const sub = await ctx.db
+      .query("alertSubscriptions")
+      .withIndex("by_token", (q) => q.eq("token", token))
+      .unique();
+    if (!sub) return false;
+    await ctx.db.patch(sub._id, { active: false });
+    return true;
+  },
+});
+
+/** Everyone due an email, with the new great fits found since their last one. */
+export const pendingDigests = internalQuery({
+  args: {},
+  handler: async (ctx) => {
+    const now = Date.now();
+    const subs = await ctx.db
+      .query("alertSubscriptions")
+      .withIndex("by_active", (q) => q.eq("active", true))
+      .take(200);
+    const out = [];
+    for (const sub of subs) {
+      const since = sub.lastSentAt ?? sub.createdAt;
+      const ranked = await rankForVisitor(ctx, sub.visitorId, now);
+      const matches = ranked
+        .filter(
+          (h) =>
+            h.firstSeenAt > since &&
+            !h.myStatus &&
+            h.score >= GREAT_FIT &&
+            (h.deadlineAt === undefined || h.deadlineAt > now),
+        )
+        .sort((a, b) => b.score - a.score)
+        .slice(0, MAX_PER_EMAIL)
+        .map((h) => {
+          const fit = fitSummary(h.score, h.scoreReasons);
+          return {
+            name: h.name,
+            url: h.url,
+            prizeSummary: h.prizeSummary,
+            deadlineAt: h.deadlineAt,
+            verdict: [
+              `${fit.label}${fit.pros.length ? `: ${fit.pros.join(", ")}.` : "."}`,
+              fit.cons.length ? `But ${fit.cons.join(", ")}.` : "",
+            ]
+              .filter(Boolean)
+              .join(" "),
+          };
+        });
+      if (matches.length) out.push({ id: sub._id, email: sub.email, token: sub.token, matches });
+    }
+    return out;
+  },
+});
+
+export const markSent = internalMutation({
+  args: { id: v.id("alertSubscriptions"), error: v.optional(v.string()) },
+  handler: async (ctx, { id, error }) => {
+    await ctx.db.patch(id, error ? { lastError: error } : { lastSentAt: Date.now(), lastError: undefined });
+  },
+});

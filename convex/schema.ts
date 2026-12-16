@@ -127,6 +127,20 @@ export default defineSchema({
     .index("by_visitor", ["visitorId"])
     .index("by_visitor_hackathon", ["visitorId", "hackathonId"]),
 
+  // Email digests of new great fits (sent through Resend), one per visitor.
+  alertSubscriptions: defineTable({
+    visitorId: v.string(),
+    email: v.string(),
+    token: v.string(),
+    active: v.boolean(),
+    createdAt: v.number(),
+    lastSentAt: v.optional(v.number()),
+    lastError: v.optional(v.string()),
+  })
+    .index("by_visitor", ["visitorId"])
+    .index("by_token", ["token"])
+    .index("by_active", ["active"]),
+
   // Per-page cache so unchanged pages are not re-extracted.
   scrapePages: defineTable({
     url: v.string(),

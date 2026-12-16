@@ -272,3 +272,72 @@ function Slider({
 function Skeleton() {
   return <div className="h-16 animate-pulse rounded-lg bg-zinc-800/60" />;
 }
+
+export function EmailAlerts() {
+  const visitorId = useVisitorId();
+  const state = useQuery(api.alerts.mine, visitorId ? { visitorId } : "skip");
+  const subscribe = useMutation(api.alerts.subscribe);
+  const unsubscribe = useMutation(api.alerts.unsubscribe);
+  const [email, setEmail] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  if (!state || !visitorId) return null;
+  return (
+    <Panel
+      title="Email alerts"
+      hint="A daily email when new great fits show up, ranked your way."
+    >
+      {state.email ? (
+        <div className="flex items-center justify-between gap-2 text-sm">
+          <span className="truncate text-zinc-300">
+            Sending to {state.email}
+          </span>
+          <button
+            onClick={() => unsubscribe({ visitorId })}
+            className="shrink-0 text-xs text-zinc-500 hover:text-zinc-200"
+          >
+            Unsubscribe
+          </button>
+        </div>
+      ) : (
+        <form
+          className="flex gap-2"
+          onSubmit={async (e) => {
+            e.preventDefault();
+            setError(null);
+            try {
+              await subscribe({ visitorId, email });
+              setEmail("");
+            } catch (err) {
+              setError(
+                err instanceof Error
+                  ? err.message
+                      .replace(/^.*Uncaught Error: /, "")
+                      .split("\n")[0]
+                  : "Couldn't subscribe",
+              );
+            }
+          }}
+        >
+          <input
+            type="email"
+            required
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+            placeholder="you@example.com"
+            className="min-w-0 flex-1 rounded-lg border border-zinc-700 bg-zinc-900 px-3 py-1.5 text-sm outline-none focus:border-zinc-500"
+          />
+          <button className="rounded-lg bg-emerald-400 px-3 py-1.5 text-xs font-semibold text-zinc-950 hover:bg-emerald-300">
+            Subscribe
+          </button>
+        </form>
+      )}
+      {error && <p className="text-xs text-rose-300">{error}</p>}
+      {!state.ready && (
+        <p className="text-xs text-zinc-500">
+          Email sending isn&apos;t switched on yet; you&apos;ll get emails once
+          it is.
+        </p>
+      )}
+    </Panel>
+  );
+}

@@ -11,4 +11,7 @@ crons.interval("scrape hackathon sources", { hours: 4 }, internal.scrape.tick, {
 // Deadlines move every day, so the baseline scores need a refresh.
 crons.interval("rescore hackathons", { hours: 6 }, internal.hackathons.rescoreAll, {});
 
+// Email each alert subscriber the new great fits, once a day (morning in North America).
+crons.daily("email new great fits", { hourUTC: 14 }, internal.alertsSend.sendDigests, {});
+
 export default crons;

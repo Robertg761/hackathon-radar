@@ -4,7 +4,12 @@ import { useAction, useMutation, useQuery } from "convex/react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { api } from "@/convex/_generated/api";
 import { HackathonCard } from "./components/HackathonCard";
-import { Learned, Preferences, ScrapeLog } from "./components/Sidebar";
+import {
+  EmailAlerts,
+  Learned,
+  Preferences,
+  ScrapeLog,
+} from "./components/Sidebar";
 import {
   Filters,
   NO_FILTERS,
@@ -292,6 +297,7 @@ function Radar() {
         <aside className="grid content-start gap-4">
           <Preferences />
           <Learned refreshKey={Math.floor(actions / 3)} />
+          <EmailAlerts />
           <ScrapeLog now={now} />
         </aside>
       </div>

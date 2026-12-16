@@ -30,7 +30,7 @@ Built for [Build Break](https://buildbreak.sh) by a self-taught developer.
 - **Personal for every visitor, no login.** Each browser gets an anonymous id. Your likes, dismissals, entered list, preferences, rankings and "new" marker are yours alone, and you get your own Supermemory space, so the radar learns your taste rather than everyone's. Scraped listings are shared.
 - **Reports errors.** Sentry captures browser and server errors in the Next.js app, plus Firecrawl and Supermemory failures inside Convex actions, tagged by area.
 - **Per-listing actions.** Like, dismiss with a reason, mark entered, open the source, and a live countdown to the deadline.
-- **Alerts.** Opt in to browser notifications for new great fits while the tab is open.
+- **Alerts.** Opt in to browser notifications for new great fits while the tab is open, or to a daily email digest (sent with [Resend](https://resend.com)) of new great fits ranked your way, with one-click unsubscribe.
 - **Find things fast.** A first-visit walkthrough, a stats strip, search, and quick filters (online, open to Canada, $1k+ prizes, 7+ days left).
 
 ## How it works
@@ -91,7 +91,7 @@ npm run typecheck
 
 1. Import the repository into Vercel. `vercel.json` sets the build command to `npx convex deploy --cmd 'npm run build'`.
 2. In Vercel, add `CONVEX_DEPLOY_KEY` (a production deploy key from the Convex dashboard).
-3. In the Convex dashboard for the production deployment, set `FIRECRAWL_API_KEY` and `SUPERMEMORY_API_KEY`.
+3. In the Convex dashboard for the production deployment, set `FIRECRAWL_API_KEY` and `SUPERMEMORY_API_KEY`. For email alerts, also set `RESEND_API_KEY` (and `ALERTS_FROM` once a sending domain is verified in Resend).
 
 Every push to `main` then deploys both the Convex backend and the site.
 

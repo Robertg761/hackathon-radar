@@ -26,7 +26,7 @@ function init() {
 /** Report a backend error with context, and wait for it to send. */
 export async function reportError(
   error: unknown,
-  context: { area: "scrape" | "enrich" | "memory"; [key: string]: unknown },
+  context: { area: "scrape" | "enrich" | "memory" | "alerts"; [key: string]: unknown },
 ) {
   try {
     init();

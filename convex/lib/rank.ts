@@ -1,0 +1,44 @@
+import type { QueryCtx } from "../_generated/server";
+import { getPrefs } from "./prefs";
+import { scoreHackathon } from "./scoring";
+
+/**
+ * Score the top hackathons for one visitor: their preferences, their
+ * like / dismiss / entered state, and their learned Supermemory taste.
+ */
+export async function rankForVisitor(ctx: QueryCtx, visitorId: string, now: number) {
+  const prefs = await getPrefs(ctx, visitorId);
+  const statuses = new Map(
+    (
+      await ctx.db
+        .query("visitorStatus")
+        .withIndex("by_visitor", (q) => q.eq("visitorId", visitorId))
+        .take(1000)
+    ).map((s) => [s.hackathonId, s]),
+  );
+  const tastes = new Map(
+    (
+      await ctx.db
+        .query("visitorTaste")
+        .withIndex("by_visitor", (q) => q.eq("visitorId", visitorId))
+        .take(1000)
+    ).map((t) => [t.hackathonId, t]),
+  );
+  const rows = await ctx.db.query("hackathons").withIndex("by_score").order("desc").take(300);
+  return rows.map((h) => {
+    const status = statuses.get(h._id);
+    const taste = tastes.get(h._id);
+    const { score, reasons } = scoreHackathon(
+      { ...h, tasteBoost: taste?.boost, tasteReason: taste?.reason },
+      prefs,
+      now,
+    );
+    return {
+      ...h,
+      score,
+      scoreReasons: reasons,
+      myStatus: status?.status,
+      dismissReason: status?.reason,
+    };
+  });
+}

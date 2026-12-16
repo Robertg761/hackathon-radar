@@ -46,4 +46,21 @@ http.route({
   }),
 });
 
+// One-click unsubscribe link from alert emails.
+http.route({
+  path: "/unsubscribe",
+  method: "GET",
+  handler: httpAction(async (ctx, req) => {
+    const token = new URL(req.url).searchParams.get("token") ?? "";
+    const ok = token ? await ctx.runMutation(internal.alerts.unsubscribeByToken, { token }) : false;
+    const msg = ok
+      ? "You're unsubscribed from Hackathon Radar alerts."
+      : "That unsubscribe link wasn't recognized.";
+    return new Response(
+      `<!doctype html><meta charset="utf-8"><title>Hackathon Radar</title><body style="font-family:system-ui;padding:40px">${msg}</body>`,
+      { headers: { "content-type": "text/html; charset=utf-8" } },
+    );
+  }),
+});
+
 export default http;
