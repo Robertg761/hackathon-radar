@@ -13,12 +13,12 @@
 - **Auth:** none
 - **AI models:** none
 - **Started:** 2026-12-15T04:09:52Z
-- **Last updated:** 2026-12-16T00:16:59Z
+- **Last updated:** 2026-12-16T00:22:15Z
 
 ## Partner evidence
 
 - **Convex:** schema, live queries, mutations, Node actions, crons and scheduled functions run the whole backend (`convex/schema.ts`, `convex/hackathons.ts`, `convex/scrape.ts`, `convex/crons.ts`, `app/page.tsx`)
-- **Firecrawl:** scrapes Devpost and MLH listing pages and hackathon rules pages with JSON-schema extraction (`convex/integrations/firecrawl.ts`, `convex/scrape.ts`, `convex/sources/devpost.ts`, `convex/sources/mlh.ts`, `convex/sources/detail.ts`)
+- **Firecrawl:** scrapes Devpost, MLH, Luma, Devfolio, DoraHacks and lablab.ai listing pages and hackathon rules pages with JSON-schema extraction (`convex/integrations/firecrawl.ts`, `convex/scrape.ts`, `convex/sources/devpost.ts`, `convex/sources/mlh.ts`, `convex/sources/generic.ts`, `convex/sources/detail.ts`)
 - **Supermemory:** gives each visitor their own memory space, stores each like, dismissal and entry with its reason, searches those memories to adjust scores, and reads the learned profile (`convex/integrations/supermemory.ts`, `convex/memory.ts`)
 - **Sentry:** captures browser, server and edge errors in the Next.js app, and Firecrawl and Supermemory failures inside Convex actions (`instrumentation-client.ts`, `instrumentation.ts`, `sentry.server.config.ts`, `next.config.ts`, `app/global-error.tsx`, `convex/integrations/sentry.ts`)
 
@@ -73,3 +73,10 @@ strip (open matches, great fits, new for you, biggest prize), search with quick
 filters, a live "scanned N minutes ago" indicator and source labels on each card.
 First-time visitors now see the last day's finds as new. Rewrote the README with
 a 30-second tour and partner table (`app/page.tsx`, `app/components/Intro.tsx`, `app/components/Filters.tsx`, `README.md`).
+
+### 2026-12-16 - aafcb0f
+Added Luma, Devfolio, DoraHacks and lablab.ai through a config-only generic source:
+Firecrawl's JSON extraction reads any listing page and filters out meetups and talks.
+Cards now lead with a plain-language verdict ("Great fit: online, $25k in prizes,
+open to Canada. But must build on X.") and show the Supermemory taste reason.
+Added opt-in browser notifications for new great fits (`convex/sources/generic.ts`, `convex/lib/fit.ts`, `app/components/notify.ts`).
