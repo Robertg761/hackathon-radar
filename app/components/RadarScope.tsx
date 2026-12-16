@@ -19,6 +19,11 @@ export type Blip = {
 const PERIOD = 6; // seconds per sweep
 const MAX_DAYS = 60;
 
+// Node and the browser disagree on the last digit of Math.cos / Math.sin, so
+// anything trigonometric that is rendered on the server is rounded first.
+// Without this the tick ring causes a hydration mismatch.
+const r2 = (n: number) => Math.round(n * 100) / 100;
+
 const COLOR: Record<FitLevel, string> = {
   great: "#5cffb0",
   good: "#c6ff6b",
@@ -33,7 +38,11 @@ function place(b: Blip, now: number) {
   const angle = (Math.min(days, MAX_DAYS) / MAX_DAYS) * 330 + 4;
   const radius = 14 + (Math.min(150, Math.max(-30, 150 - b.score)) / 180) * 78;
   const rad = ((angle - 90) * Math.PI) / 180;
-  return { angle, x: Math.cos(rad) * radius, y: Math.sin(rad) * radius };
+  return {
+    angle,
+    x: r2(Math.cos(rad) * radius),
+    y: r2(Math.sin(rad) * radius),
+  };
 }
 
 export function RadarScope({
@@ -113,10 +122,10 @@ export function RadarScope({
           return (
             <line
               key={i}
-              x1={Math.cos(a) * 92}
-              y1={Math.sin(a) * 92}
-              x2={Math.cos(a) * (long ? 87 : 89.5)}
-              y2={Math.sin(a) * (long ? 87 : 89.5)}
+              x1={r2(Math.cos(a) * 92)}
+              y1={r2(Math.sin(a) * 92)}
+              x2={r2(Math.cos(a) * (long ? 87 : 89.5))}
+              y2={r2(Math.sin(a) * (long ? 87 : 89.5))}
               stroke={long ? "#2c5a48" : "#1a3229"}
               strokeWidth="0.6"
             />
@@ -133,8 +142,8 @@ export function RadarScope({
           return (
             <text
               key={label as string}
-              x={Math.cos(ang) * 97}
-              y={Math.sin(ang) * 97 + 1.6}
+              x={r2(Math.cos(ang) * 97)}
+              y={r2(Math.sin(ang) * 97 + 1.6)}
               textAnchor="middle"
               className="fill-[#3f7a62] font-mono"
               style={{ fontSize: 5, letterSpacing: 0.5 }}
