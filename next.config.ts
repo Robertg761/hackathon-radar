@@ -5,6 +5,10 @@ const nextConfig: NextConfig = {
   cacheComponents: true,
   partialPrefetching: true,
   turbopack: {
+    // `npm run dev:mock` swaps in sample data so the UI runs without a backend.
+    ...(process.env.MOCK_CONVEX
+      ? { resolveAlias: { "convex/react": "./dev/mock-convex.tsx" } }
+      : {}),
     rules: {
       "*.css": {
         loaders: ["@tailwindcss/turbopack"],

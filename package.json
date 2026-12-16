@@ -4,6 +4,7 @@
   "private": true,
   "scripts": {
     "dev": "next dev",
+    "dev:mock": "MOCK_CONVEX=1 NEXT_PUBLIC_CONVEX_URL=https://mock.convex.cloud next dev",
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
