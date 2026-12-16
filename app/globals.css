@@ -253,6 +253,14 @@ button:disabled {
   top: calc(100% + 8px);
   bottom: auto;
 }
+/* A sentence rather than a label: wraps inside a fixed-width bubble. */
+[data-tip-wrap]::after {
+  width: 16rem;
+  max-width: calc(100vw - 2rem);
+  white-space: normal;
+  text-align: left;
+  line-height: 1.4;
+}
 
 /* Range slider in the instrument style. --fill is set inline (0 to 100%). */
 .slider {

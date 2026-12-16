@@ -282,7 +282,8 @@ function Radar() {
             data-tip="Browser notification when a new great fit appears while this tab is open"
             data-tip-side="end"
             data-tip-below
-            className={`btn hud [&::after]:w-64 [&::after]:text-left [&::after]:leading-snug [&::after]:whitespace-normal ${notify.enabled ? "btn-on" : ""}`}
+            data-tip-wrap
+            className={`btn hud ${notify.enabled ? "btn-on" : ""}`}
           >
             <BellIcon
               className="hidden h-3.5 w-3.5 sm:block"
@@ -337,7 +338,7 @@ function Radar() {
               disabled={scanning}
               aria-busy={scanning}
               onClick={runScan}
-              className="btn btn-signal btn-lg text-sm shadow-[0_0_30px_-6px_rgba(92,255,176,0.7)] hover:shadow-[0_0_40px_-4px_rgba(92,255,176,0.9)] disabled:opacity-80 md:max-lg:px-4"
+              className="btn btn-signal btn-lg min-w-[10.25rem] text-sm shadow-[0_0_30px_-6px_rgba(92,255,176,0.7)] hover:shadow-[0_0_40px_-4px_rgba(92,255,176,0.9)] disabled:opacity-80 md:max-lg:min-w-[9.75rem] md:max-lg:px-4"
             >
               <span
                 className={`h-2 w-2 rounded-full bg-ink ${scanning ? "ping-soft" : ""}`}
@@ -645,8 +646,8 @@ function Stat({
     <button
       type="button"
       onClick={onClick}
-      data-tip={hint}
-      className="bg-ink/90 px-4 py-3 text-left transition-colors hover:bg-raised focus-visible:outline-offset-[-2px] [&::after]:max-w-[14rem] [&::after]:truncate"
+      title={hint}
+      className="bg-ink/90 px-4 py-3 text-left transition-colors hover:bg-raised focus-visible:outline-offset-[-2px]"
     >
       {body}
     </button>
