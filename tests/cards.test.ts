@@ -14,14 +14,21 @@ describe("cardTags", () => {
       ...base,
       themes: ["AI", "Open-ended", "open ended", "ai", "Online", "Web"],
     }).map((t) => t.label);
-    expect(labels).toEqual(["Online", "Open to Canada", "Open-ended", "AI", "Web"]);
+    expect(labels).toEqual([
+      "Online",
+      "Open to Canada",
+      "Open-ended",
+      "AI",
+      "Web",
+    ]);
     expect(new Set(labels).size).toBe(labels.length);
   });
 
   it("drops themes that only echo a status tag", () => {
-    const labels = cardTags({ ...base, themes: ["Open", "Virtual", "Games"] }).map(
-      (t) => t.label,
-    );
+    const labels = cardTags({
+      ...base,
+      themes: ["Open", "Virtual", "Games"],
+    }).map((t) => t.label);
     expect(labels).toEqual(["Online", "Open to Canada", "Open-ended", "Games"]);
   });
 
@@ -60,9 +67,27 @@ describe("cardTags", () => {
 describe("sortRows", () => {
   const rows = [
     { id: "a", score: 90, deadlineAt: 300, prizeTotalUsd: 500, firstSeenAt: 1 },
-    { id: "b", score: 140, deadlineAt: 100, prizeTotalUsd: undefined, firstSeenAt: 3 },
-    { id: "c", score: 120, deadlineAt: undefined, prizeTotalUsd: 9000, firstSeenAt: 2 },
-    { id: "d", score: 60, deadlineAt: 100, prizeTotalUsd: 9000, firstSeenAt: 3 },
+    {
+      id: "b",
+      score: 140,
+      deadlineAt: 100,
+      prizeTotalUsd: undefined,
+      firstSeenAt: 3,
+    },
+    {
+      id: "c",
+      score: 120,
+      deadlineAt: undefined,
+      prizeTotalUsd: 9000,
+      firstSeenAt: 2,
+    },
+    {
+      id: "d",
+      score: 60,
+      deadlineAt: 100,
+      prizeTotalUsd: 9000,
+      firstSeenAt: 3,
+    },
   ];
   const ids = (sort: Parameters<typeof sortRows>[1]) =>
     sortRows(rows, sort).map((r) => r.id);

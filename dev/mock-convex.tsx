@@ -26,9 +26,10 @@ const nameOf = (f: FunctionReference<"query" | "mutation" | "action">) =>
   getFunctionName(f).replace("/", ":");
 
 type Status = "liked" | "entered" | "dismissed";
-type Prefs = typeof responses extends Record<string, unknown>
-  ? Record<string, unknown>
-  : never;
+type Prefs =
+  typeof responses extends Record<string, unknown>
+    ? Record<string, unknown>
+    : never;
 
 const store = {
   version: 0,
@@ -59,20 +60,28 @@ const useVersion = () =>
     () => 0,
   );
 
-const param = (key: string) =>
-  typeof location === "undefined"
-    ? null
-    : new URLSearchParams(location.search).get(key);
+// The query string is read after hydration (the server render never sees
+// it), so a preview switch can't cause a hydration mismatch.
+const noop = () => () => {};
+function useParam(key: string) {
+  const search = useSyncExternalStore(
+    noop,
+    () => location.search,
+    () => "",
+  );
+  return new URLSearchParams(search).get(key);
+}
 
 // With ?live=1 a new hackathon "arrives" 4 seconds after load, to preview
 // the live-update motion.
 function useArrived() {
+  const live = useParam("live") === "1";
   const [arrived, setArrived] = useState(false);
   useEffect(() => {
-    if (param("live") !== "1") return;
+    if (!live) return;
     const t = setTimeout(() => setArrived(true), 4000);
     return () => clearTimeout(t);
-  }, []);
+  }, [live]);
   return arrived;
 }
 
@@ -99,13 +108,13 @@ function ranked(arrived: boolean) {
 export function useQuery(f: FunctionReference<"query">, args?: unknown) {
   const arrived = useArrived();
   const version = useVersion();
+  const state = useParam("state");
   const skip = args === "skip";
   const name = nameOf(f);
   const view = (args as { view?: string } | undefined)?.view;
   return useMemo(() => {
     void version;
     if (skip) return undefined;
-    const state = param("state");
     if (state === "loading") return undefined;
     switch (name) {
       case "hackathons:list": {
@@ -124,7 +133,7 @@ export function useQuery(f: FunctionReference<"query">, args?: unknown) {
       default:
         return responses[name];
     }
-  }, [version, skip, name, view, arrived]);
+  }, [version, state, skip, name, view, arrived]);
 }
 
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -156,7 +165,9 @@ export function useMutation(f: FunctionReference<"mutation">) {
           break;
         }
         case "alerts:subscribe": {
-          const email = String(args?.email ?? "").trim().toLowerCase();
+          const email = String(args?.email ?? "")
+            .trim()
+            .toLowerCase();
           if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))
             throw new Error("That doesn't look like an email address.");
           store.email = email;
