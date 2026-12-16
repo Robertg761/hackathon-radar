@@ -278,7 +278,8 @@ export const responses: Record<string, unknown> = {
   "hackathons:viewerState": { lastSeenAt: NOW - 2 * 3_600_000 },
   "scrapeState:status": {
     runs: [
-      run("devpost", "listing", 4, { found: 24, inserted: 2 }),
+      // Older than the "Scan now" cooldown, so the first press runs a scan.
+      run("devpost", "listing", 14, { found: 24, inserted: 2 }),
       run("dorahacks", "listing", 38, { found: 8, inserted: 1 }),
       run("starfieldlabs.ai", "enrich", 39, { note: "Dark Factory Hackathon" }),
       run("devfolio", "listing", 52, { found: 24, inserted: 21 }),

@@ -178,6 +178,13 @@ export default defineSchema({
     note: v.optional(v.string()),
   }).index("by_startedAt", ["startedAt"]),
 
+  // One row per accepted "Scan now" press. Claiming is a single mutation, so
+  // two presses at the same moment cannot both start a scan.
+  scanClaims: defineTable({
+    claimedAt: v.number(),
+    finishedAt: v.optional(v.number()),
+  }).index("by_claimedAt", ["claimedAt"]),
+
   // Firecrawl credit ledger per calendar month (free plan is 1,000/month).
   creditLedger: defineTable({
     month: v.string(),

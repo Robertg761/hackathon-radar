@@ -8,6 +8,7 @@
 //
 // Query-string switches for previewing states:
 //   ?live=1          a new hackathon "arrives" 4 seconds after load
+//   ?scan=1          a scheduled scan starts on its own shortly after load
 //   ?state=loading   queries never resolve (loading skeletons)
 //   ?state=empty     the radar has found nothing yet
 import { getFunctionName, type FunctionReference } from "convex/server";
@@ -19,6 +20,7 @@ import {
   useSyncExternalStore,
   type ReactNode,
 } from "react";
+import { decideManualScan, scanMessage } from "../convex/lib/scan";
 import { scoreHackathon } from "../convex/lib/scoring";
 import { NOW, arrival, hackathons, responses } from "./mock-data";
 
@@ -26,6 +28,18 @@ const nameOf = (f: FunctionReference<"query" | "mutation" | "action">) =>
   getFunctionName(f).replace("/", ":");
 
 type Status = "liked" | "entered" | "dismissed";
+type Run = {
+  _id: string;
+  source: string;
+  kind: "listing" | "enrich";
+  status: "running" | "ok" | "skipped" | "error";
+  startedAt: number;
+  finishedAt?: number;
+  found?: number;
+  inserted?: number;
+  note?: string;
+};
+type ScrapeStatus = { runs: Run[] } & Record<string, unknown>;
 type Prefs =
   typeof responses extends Record<string, unknown>
     ? Record<string, unknown>
@@ -42,6 +56,11 @@ const store = {
   prefs: { ...(responses["preferences:get"] as Prefs) },
   email: null as string | null,
   feed: null as string | null,
+  runs: [...(responses["scrapeState:status"] as ScrapeStatus).runs],
+  /** Last "Scan now" press that started a scan. */
+  claim: null as { at: number; done: boolean } | null,
+  /** The scan found the sample "new arrival" hackathon. */
+  arrived: false,
   listeners: new Set<() => void>(),
 };
 const bump = () => {
@@ -83,7 +102,103 @@ function useArrived() {
     const t = setTimeout(() => setArrived(true), 4000);
     return () => clearTimeout(t);
   }, [live]);
-  return arrived;
+  return arrived || store.arrived;
+}
+
+const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+/**
+ * Play one scan the way the scraper reports it: a run row appears as
+ * "running" and is patched when the page has been read, one source after
+ * another. The first scan also "finds" the sample new arrival.
+ */
+async function simulateScan() {
+  const steps: (Pick<Run, "source" | "kind"> & {
+    ms: number;
+    done: Partial<Run>;
+  })[] = [
+    {
+      source: "devpost",
+      kind: "listing",
+      ms: 1700,
+      done: { found: 25, inserted: store.arrived ? 0 : 1 },
+    },
+    {
+      source: "mlh",
+      kind: "listing",
+      ms: 1500,
+      done: { found: 48, inserted: 0, note: "Page unchanged" },
+    },
+    {
+      source: "devpost.com",
+      kind: "enrich",
+      ms: 1500,
+      done: { found: 1, note: arrival.name },
+    },
+  ];
+  for (const { ms, done, ...step } of steps) {
+    await wait(250);
+    const run: Run = {
+      ...step,
+      _id: `sim-${step.source}-${Date.now()}`,
+      status: "running",
+      startedAt: Date.now(),
+    };
+    store.runs = [run, ...store.runs].slice(0, 8);
+    bump();
+    await wait(ms);
+    store.runs = store.runs.map((r) =>
+      r._id === run._id
+        ? { ...r, ...done, status: "ok", finishedAt: Date.now() }
+        : r,
+    );
+    if (step.source === "devpost") store.arrived = true;
+    bump();
+  }
+}
+
+/** The mock's `scrape:scanNow`: the real cooldown rules over the mock runs. */
+async function scanNow() {
+  const now = Date.now();
+  const decision = decideManualScan(
+    {
+      lastClaimAt: store.claim?.at,
+      lastClaimDone: store.claim?.done,
+      runningSince: store.runs.find((r) => r.status === "running")?.startedAt,
+      lastListingOkAt: store.runs.find(
+        (r) => r.kind === "listing" && r.status === "ok",
+      )?.startedAt,
+    },
+    now,
+  );
+  await wait(150);
+  if (!decision.start) {
+    const { state, lastScanAt, retryAt } = decision;
+    return {
+      started: false,
+      state,
+      reason: scanMessage(decision, now),
+      lastScanAt,
+      retryAt,
+    };
+  }
+  const claim = { at: now, done: false };
+  store.claim = claim;
+  await simulateScan();
+  claim.done = true;
+  return { started: true, state: "started" };
+}
+
+let scheduledScan = false;
+/** With ?scan=1 a scheduled (not pressed) scan starts soon after load. */
+function useScheduledScan() {
+  const on = useParam("scan") === "1";
+  useEffect(() => {
+    if (!on || scheduledScan) return;
+    // Once per page load, whichever query hook gets here first.
+    scheduledScan = true;
+    setTimeout(() => void simulateScan(), 1500);
+  }, [on]);
 }
 
 /** Re-score every sample row with the current preferences, like the backend. */
@@ -109,6 +224,7 @@ function ranked(arrived: boolean) {
 
 export function useQuery(f: FunctionReference<"query">, args?: unknown) {
   const arrived = useArrived();
+  useScheduledScan();
   const version = useVersion();
   const state = useParam("state");
   const skip = args === "skip";
@@ -132,13 +248,13 @@ export function useQuery(f: FunctionReference<"query">, args?: unknown) {
         return { email: store.email, ready: true };
       case "calendar:myFeed":
         return store.feed;
+      case "scrapeState:status":
+        return { ...(responses[name] as ScrapeStatus), runs: store.runs };
       default:
         return responses[name];
     }
   }, [version, state, skip, name, view, arrived]);
 }
-
-const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 export function useMutation(f: FunctionReference<"mutation">) {
   const name = nameOf(f);
@@ -198,9 +314,8 @@ export function useMutation(f: FunctionReference<"mutation">) {
 export function useAction(f: FunctionReference<"action">) {
   const name = nameOf(f);
   return useCallback(async () => {
-    // Long enough to see the scanning state.
-    if (name === "scrape:scanNow") await wait(2500);
-    return responses[name] ?? { started: true };
+    if (name === "scrape:scanNow") return scanNow();
+    return responses[name] ?? null;
   }, [name]);
 }
 

@@ -2,6 +2,7 @@
 
 import { v } from "convex/values";
 import { internalMutation, internalQuery, query } from "./_generated/server";
+import { MANUAL_SCAN_COOLDOWN_MS, decideManualScan, scanMessage } from "./lib/scan";
 import { SOURCES } from "./sources";
 
 const HOUR = 60 * 60 * 1000;
@@ -125,11 +126,42 @@ export const finishRun = internalMutation({
   },
 });
 
-export const lastManualScan = internalQuery({
+/**
+ * "Scan now" asks here before it starts. The check and the claim are one
+ * transaction, so two presses at once cannot both start a scan, and a press
+ * while the data is fresh is answered with when it was last read instead.
+ */
+export const claimManualScan = internalMutation({
   args: {},
   handler: async (ctx) => {
-    const latest = await ctx.db.query("scrapeRuns").withIndex("by_startedAt").order("desc").first();
-    return latest?.startedAt ?? 0;
+    const now = Date.now();
+    const claim = await ctx.db.query("scanClaims").withIndex("by_claimedAt").order("desc").first();
+    const recent = await ctx.db
+      .query("scrapeRuns")
+      .withIndex("by_startedAt", (q) => q.gt("startedAt", now - MANUAL_SCAN_COOLDOWN_MS))
+      .order("desc")
+      .take(50);
+    const decision = decideManualScan(
+      {
+        lastClaimAt: claim?.claimedAt,
+        lastClaimDone: claim?.finishedAt !== undefined,
+        runningSince: recent.find((r) => r.status === "running")?.startedAt,
+        lastListingOkAt: recent.find((r) => r.kind === "listing" && r.status === "ok")?.startedAt,
+      },
+      now,
+    );
+    if (!decision.start) {
+      return { ...decision, claimId: null, reason: scanMessage(decision, now) };
+    }
+    return { start: true as const, claimId: await ctx.db.insert("scanClaims", { claimedAt: now }) };
+  },
+});
+
+/** Mark a claimed scan as over, whether it worked or not. */
+export const finishManualScan = internalMutation({
+  args: { claimId: v.id("scanClaims") },
+  handler: async (ctx, { claimId }) => {
+    await ctx.db.patch(claimId, { finishedAt: Date.now() });
   },
 });
 

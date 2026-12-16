@@ -24,6 +24,7 @@ import type * as lib_ics from "../lib/ics.js";
 import type * as lib_normalize from "../lib/normalize.js";
 import type * as lib_prefs from "../lib/prefs.js";
 import type * as lib_rank from "../lib/rank.js";
+import type * as lib_scan from "../lib/scan.js";
 import type * as lib_scoring from "../lib/scoring.js";
 import type * as lib_validators from "../lib/validators.js";
 import type * as lib_visitor from "../lib/visitor.js";
@@ -62,6 +63,7 @@ import type * as sources_types from "../sources/types.js";
 "lib/normalize": typeof lib_normalize,
 "lib/prefs": typeof lib_prefs,
 "lib/rank": typeof lib_rank,
+"lib/scan": typeof lib_scan,
 "lib/scoring": typeof lib_scoring,
 "lib/validators": typeof lib_validators,
 "lib/visitor": typeof lib_visitor,

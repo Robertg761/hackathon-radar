@@ -3,6 +3,7 @@
 import { useAction, useMutation, useQuery } from "convex/react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api } from "@/convex/_generated/api";
+import { scanNotice } from "@/convex/lib/scan";
 import { SORTS, sortRows, type SortId } from "@/lib/cards";
 import { HackathonCard } from "./components/HackathonCard";
 import {
@@ -217,20 +218,25 @@ function Radar() {
     setScanning(true);
     try {
       const r = await scanNow({});
-      toast(
-        r.started
-          ? {
-              key: "scan",
-              label: "Scan complete",
-              text: "Anything new is marked on the radar and in your matches.",
-            }
-          : {
-              key: "scan",
-              tone: "neutral",
-              label: "Scan skipped",
-              text: r.reason ?? "Try again in a few minutes.",
-            },
-      );
+      if (r.started) {
+        toast({
+          key: "scan",
+          label: "Scan complete",
+          text: "Anything new is marked on the radar and in your matches.",
+        });
+      } else {
+        // Not an error: the data is fresh, or a scan is already under way.
+        const { state, lastScanAt, retryAt } = r;
+        const notice =
+          state && state !== "started" && lastScanAt && retryAt
+            ? scanNotice({ state, lastScanAt, retryAt }, Date.now())
+            : { label: "Already fresh", text: r.reason ?? "" };
+        toast({
+          key: "scan",
+          tone: state === "running" ? "sky" : "signal",
+          ...notice,
+        });
+      }
     } catch (e) {
       toast({
         key: "scan",
