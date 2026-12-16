@@ -91,7 +91,7 @@ export function HackathonCard({
             )}
           </div>
           <h3
-            className="mt-1 truncate text-base font-semibold text-zinc-50"
+            className="mt-1 line-clamp-2 text-base leading-snug font-semibold text-zinc-50"
             title={h.name}
           >
             {h.name}
@@ -107,7 +107,11 @@ export function HackathonCard({
             {h.prizeTotalUsd ? formatMoney(h.prizeTotalUsd) : "—"}
           </div>
           <div className="text-[11px] text-zinc-500">
-            prizes · via {sites.map(siteLabel).join(" + ")}
+            prizes
+            <span className="block sm:inline">
+              <span className="hidden sm:inline"> · </span>via{" "}
+              {sites.map(siteLabel).join(" + ")}
+            </span>
           </div>
         </div>
       </div>
@@ -190,8 +194,10 @@ export function HackathonCard({
         </ul>
       )}
 
-      <div className="mt-auto flex items-center gap-2 pt-4">
-        <span className={`mr-auto font-mono text-xs ${toneClass[cd.tone]}`}>
+      <div className="mt-auto flex flex-wrap items-center gap-2 pt-4">
+        <span
+          className={`mr-auto basis-full font-mono text-xs min-[420px]:basis-auto ${toneClass[cd.tone]}`}
+        >
           {cd.text}
         </span>
         <>
