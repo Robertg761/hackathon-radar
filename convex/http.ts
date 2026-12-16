@@ -48,6 +48,32 @@ http.route({
   }),
 });
 
+// Sends the welcome email to subscribers who haven't had one. Idempotent: each
+// address gets it at most once, so this is safe to leave public.
+http.route({
+  path: "/alerts/welcome-pending",
+  method: "GET",
+  handler: httpAction(async (ctx) => {
+    const sent = await ctx.runAction(internal.alertsSend.welcomeBackfill, {});
+    const health = await ctx.runQuery(internal.alerts.health, {});
+    return new Response(JSON.stringify({ attempted: sent, ...health }, null, 2), {
+      headers: { "content-type": "application/json", "cache-control": "no-store" },
+    });
+  }),
+});
+
+// Same as the "Scan now" button (shares its 10-minute cooldown).
+http.route({
+  path: "/scan",
+  method: "GET",
+  handler: httpAction(async (ctx) => {
+    const res = await ctx.runAction(api.scrape.scanNow, {});
+    return new Response(JSON.stringify(res), {
+      headers: { "content-type": "application/json", "cache-control": "no-store" },
+    });
+  }),
+});
+
 // One-click unsubscribe link from alert emails.
 http.route({
   path: "/unsubscribe",

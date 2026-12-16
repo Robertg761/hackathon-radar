@@ -136,6 +136,7 @@ export default defineSchema({
     createdAt: v.number(),
     lastSentAt: v.optional(v.number()),
     lastError: v.optional(v.string()),
+    welcomedAt: v.optional(v.number()),
   })
     .index("by_visitor", ["visitorId"])
     .index("by_token", ["token"])
