@@ -22,8 +22,8 @@ Built for [Build Break](https://buildbreak.sh) by a self-taught developer.
 0. **Read the radar.** Every open match is a blip: the closer to the center, the better the fit; clockwise means more time before the deadline. Blips flare as the beam passes, new ones ripple, and clicking one jumps to its card.
 
 1. **Open the site.** Listings from Devpost, MLH, Luma, Devfolio, DoraHacks and lablab.ai have already been scraped by [Firecrawl](https://firecrawl.dev), cleaned into one record, deduped across sites, and ranked for fit.
-2. **Read the verdict** on any card ("Great fit: online, $25k in prizes, open to Canada. But must build on X."), then tap **Why this score**. Every point is explained: online (+25), open to Canada (+15), locked to a sponsor's platform (−35), $25k in prizes (+24), 18 days to build (+10).
-3. **Like one, or dismiss one with a reason** ("Locked to a sponsor platform"). [Supermemory](https://supermemory.ai) stores it in *your own* memory space. About a minute later, similar listings move up or down, the card says why ("Similar to one you liked"), and "What Radar has learned" fills in.
+2. **Read the verdict** on any card ("Great fit: online, $25k in prizes, open to your country. But must build on X."), then tap **Why this score**. Every point is explained: online (+25), open to your country (+15), locked to a sponsor's platform (−35), $25k in prizes (+24), 18 days to build (+10).
+3. **Like one, or dismiss one with a reason** ("Locked to a sponsor platform"). [Supermemory](https://supermemory.ai) stores it in *your own* memory space. The card shows "Learning" straight away. When the new scores land, usually within a minute, the page shows which matches moved and by how much ("+8 from your likes"), each card says why ("Similar to one you liked"), and "What Radar has learned" updates on its own. Undo takes the memory back out.
 4. **Leave it open.** [Convex](https://convex.dev) crons keep scraping, and live queries push new matches onto the page with a **New** badge. No refresh needed.
 
 | Partner | What it does in Radar (real calls, not just installed) |
@@ -37,7 +37,7 @@ Built for [Build Break](https://buildbreak.sh) by a self-taught developer.
 
 - **Scrapes listings** from Devpost, MLH, Luma, Devfolio, DoraHacks and lablab.ai with Firecrawl. Firecrawl's JSON extraction turns each listing card into structured data. The best candidates then get a second read of their rules page for eligibility, platform lock-in, stack cost, and team rules. More sources plug in as one file each.
 - **Normalizes and dedupes.** Each hackathon becomes one record with its organizer, dates, deadline, prizes (with an estimated USD total), required platform, team rules, eligibility, online or in person, and source links. The same hackathon found on several sites merges into one.
-- **Scores and explains.** It ranks by fit: open-ended (no sponsor-platform lock-in), a free stack, online, eligible from Canada, bigger prizes, and enough runway before the deadline. Every point comes with a reason you can expand on the card.
+- **Scores and explains.** It ranks by fit: open-ended (no sponsor-platform lock-in), a free stack, online, open to your country, bigger prizes, and enough runway before the deadline. Every point comes with a reason you can expand on the card.
 - **Updates live.** Convex cron jobs run the scrapes, and the UI uses Convex live queries, so new matches appear without a refresh and are flagged as **new since you last looked**.
 - **Learns your taste.** Every like, dismissal (with an optional reason), and "entered" mark is stored in [Supermemory](https://supermemory.ai). Similar memories boost or lower the score of new listings, and a panel shows what it has learned.
 - **Personal for every visitor, no login.** Each browser gets an anonymous id. Your likes, dismissals, entered list, preferences, rankings and "new" marker are yours alone, and you get your own Supermemory space, so the radar learns your taste rather than everyone's. Scraped listings are shared.
@@ -45,7 +45,9 @@ Built for [Build Break](https://buildbreak.sh) by a self-taught developer.
 - **Per-listing actions.** Like, dismiss with a reason, mark entered, open the source, and a live countdown to the deadline.
 - **Alerts.** Opt in to browser notifications for new great fits while the tab is open, or to a daily email digest (sent with [Resend](https://resend.com)) of new great fits ranked your way, with one-click unsubscribe. Subscribing sends a welcome email with your current great fits right away.
 - **Deadline calendar.** Add any deadline to your calendar from its card, or subscribe to a private feed (Google, Apple or Outlook) of everything you've liked or entered, with a reminder a day before. The feed is a Convex HTTP route, so it updates on its own.
-- **Find things fast.** A first-visit walkthrough, a stats strip, search, and quick filters (online, open to Canada, $1k+ prizes, 7+ days left).
+- **Works from your country.** Pick your country (it starts from your browser's time zone) and every listing's eligibility rules are checked for it: allowed and excluded regions, "US only", "EU residents", worldwide and so on.
+- **Watch a scan happen.** Press **Scan now** and each source reports in live ("Devpost: 24 found, 2 new"). If the data is already fresh, it says so instead of spending scrape credits.
+- **Find things fast.** A first-visit walkthrough, a stats strip, search, and quick filters (online, open to your country, $1k+ prizes, 7+ days left).
 
 ## How it works
 
