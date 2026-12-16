@@ -95,7 +95,7 @@ export function ControlsDrawer({
             <XIcon />
           </button>
         </div>
-        <div className="grid min-h-0 flex-1 content-start gap-3 overflow-y-auto overscroll-contain p-4 [scrollbar-width:thin] lg:p-0">
+        <div className="grid min-h-0 flex-1 grid-cols-1 content-start gap-3 overflow-x-hidden overflow-y-auto overscroll-contain p-4 [scrollbar-width:thin] lg:p-0">
           {children}
         </div>
       </aside>
@@ -141,7 +141,7 @@ export function Preferences() {
     <Panel
       title="Your preferences"
       hint="Yours alone. Changes re-rank the list live."
-      status={saved ? "Saved · re-ranked" : undefined}
+      status={saved ? "Saved" : undefined}
     >
       <div className="-my-1 grid">
         <Toggle
@@ -254,9 +254,7 @@ export function ScrapeLog({ now }: { now: number }) {
     <Panel
       title="Scraper"
       hint={`Reading ${status.sources.map((s) => s.label).join(", ")}.`}
-      meta={
-        status.runs[0] && now ? timeAgo(status.runs[0].startedAt, now) : ""
-      }
+      meta={status.runs[0] && now ? timeAgo(status.runs[0].startedAt, now) : ""}
       defaultOpen={false}
     >
       <div>
@@ -362,11 +360,7 @@ function Panel({
           />
         </button>
       </h2>
-      <div
-        id={bodyId}
-        hidden={!open}
-        className="reveal px-4 pb-4 sm:px-5"
-      >
+      <div id={bodyId} hidden={!open} className="reveal px-4 pb-4 sm:px-5">
         {hint && (
           <p className="-mt-1 text-xs leading-relaxed text-mute">{hint}</p>
         )}
@@ -602,16 +596,21 @@ export function CalendarFeed() {
       hint="Liked and entered deadlines in your own calendar, with a reminder the day before."
     >
       {token ? (
-        <div className="flex flex-wrap gap-2 text-xs">
+        <div className="flex flex-wrap gap-2 text-xs [&>*]:flex-1 [&>*]:px-2.5">
           <a
             href={`https://calendar.google.com/calendar/r?cid=${encodeURIComponent(webcal)}`}
             target="_blank"
             rel="noreferrer"
+            aria-label="Add to Google Calendar"
             className="btn btn-sm"
           >
-            Google Calendar
+            Google
           </a>
-          <a href={webcal} className="btn btn-sm">
+          <a
+            href={webcal}
+            aria-label="Add to Apple Calendar or Outlook"
+            className="btn btn-sm"
+          >
             Apple / Outlook
           </a>
           <button

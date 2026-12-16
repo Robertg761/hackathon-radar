@@ -180,9 +180,7 @@ function Radar() {
   const locate = (id: string) => {
     if (view === "matches" && flash(id)) return;
     const at =
-      view === "matches" && sorted
-        ? sorted.findIndex((h) => h._id === id)
-        : -1;
+      view === "matches" && sorted ? sorted.findIndex((h) => h._id === id) : -1;
     if (at === -1) {
       setViewState("matches");
       setFilterState(NO_FILTERS);
@@ -302,7 +300,10 @@ function Radar() {
 
       <section className="grid gap-x-12 gap-y-7 py-8 [grid-template-areas:'text''scope''stats'] md:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)] md:py-12 md:[grid-template-areas:'text_scope''stats_scope']">
         <div className="self-end [grid-area:text]">
-          <p className="hud flex items-center gap-2 text-signal" aria-live="polite">
+          <p
+            className="hud flex items-center gap-2 text-signal"
+            aria-live="polite"
+          >
             <span className="relative flex h-2 w-2">
               <span className="ping-soft absolute inline-flex h-full w-full rounded-full bg-signal" />
               <span className="relative inline-flex h-2 w-2 rounded-full bg-signal" />
@@ -311,7 +312,7 @@ function Radar() {
               ? "Scanning sources…"
               : `Live${lastScan && now ? ` · last scan ${timeAgo(lastScan, now)}` : ""}`}
           </p>
-          <h1 className="mt-4 font-display text-[34px] leading-[1.05] font-bold tracking-tight text-balance sm:text-5xl lg:text-[58px]">
+          <h1 className="mt-4 font-display text-[34px] leading-[1.05] font-bold tracking-tight text-balance sm:text-5xl md:text-[40px] lg:text-5xl xl:text-[58px]">
             {stats ? (
               stats.open === 0 ? (
                 "Scanning for hackathons that fit you."
@@ -335,13 +336,13 @@ function Radar() {
             for you with every point explained. It learns your taste as you go.
             No login.
           </p>
-          <div className="mt-6 flex flex-wrap items-center gap-3">
+          <div className="mt-6 flex flex-wrap items-center gap-2.5">
             <button
               type="button"
               disabled={scanning}
               aria-busy={scanning}
               onClick={runScan}
-              className="btn btn-signal btn-lg text-sm shadow-[0_0_30px_-6px_rgba(92,255,176,0.7)] hover:shadow-[0_0_40px_-4px_rgba(92,255,176,0.9)] disabled:opacity-80"
+              className="btn btn-signal btn-lg text-sm shadow-[0_0_30px_-6px_rgba(92,255,176,0.7)] hover:shadow-[0_0_40px_-4px_rgba(92,255,176,0.9)] disabled:opacity-80 md:max-lg:px-4"
             >
               <span
                 className={`h-2 w-2 rounded-full bg-ink ${scanning ? "ping-soft" : ""}`}
@@ -350,7 +351,7 @@ function Radar() {
             </button>
             <a
               href="#matches"
-              className="btn btn-lg font-display text-sm font-bold"
+              className="btn btn-lg font-display text-sm font-bold md:max-lg:px-4"
             >
               SEE MATCHES
             </a>
@@ -370,7 +371,7 @@ function Radar() {
           <ScopeLegend />
         </div>
 
-        <dl className="grid grid-cols-2 gap-px self-start overflow-hidden rounded-md border border-line bg-line [grid-area:stats] sm:grid-cols-4">
+        <dl className="grid grid-cols-2 gap-px self-start overflow-hidden rounded-md border border-line bg-line [grid-area:stats] sm:grid-cols-4 md:grid-cols-2 xl:grid-cols-4">
           <Stat label="Open" value={stats ? String(stats.open) : null} />
           <Stat
             label="New for you"
@@ -378,7 +379,7 @@ function Radar() {
             accent={newIds.size > 0}
           />
           <Stat
-            label="Top prize pool"
+            label="Top prize"
             value={
               stats
                 ? stats.topPrize
@@ -409,7 +410,7 @@ function Radar() {
         id="matches"
         className="grid scroll-mt-0 grid-cols-1 gap-8 lg:grid-cols-[minmax(0,1fr)_340px]"
       >
-        <main className="min-w-0">
+        <main className="min-h-[70vh] min-w-0">
           <nav
             aria-label="Lists"
             className="no-scrollbar sticky top-0 z-30 -mx-4 mb-4 flex items-center gap-1 overflow-x-auto border-b border-line bg-ink/90 px-4 backdrop-blur-md sm:-mx-8 sm:px-8 lg:mx-0 lg:px-0"
@@ -438,6 +439,7 @@ function Radar() {
 
           <Filters value={filters} onChange={setFilters} />
           <ResultsBar
+            loading={sorted === undefined}
             shown={visible?.length ?? 0}
             total={sorted?.length ?? 0}
             noun={
@@ -453,7 +455,7 @@ function Radar() {
             onSort={setSort}
           />
 
-          {newIds.size > 0 && view === "matches" && (
+          {newIds.size > 0 && view === "matches" && sorted?.length !== 0 && (
             <div className="mb-4 flex items-center gap-3 rounded-md border border-signal/35 bg-signal/[0.07] py-1.5 pr-1.5 pl-4 text-sm">
               <span className="relative flex h-2.5 w-2.5 shrink-0">
                 <span className="ping-soft absolute inline-flex h-full w-full rounded-full bg-signal" />
@@ -480,11 +482,7 @@ function Radar() {
           )}
 
           {visible === undefined || sorted === undefined ? (
-            <div
-              aria-busy
-              aria-label="Loading hackathons"
-              className={GRID}
-            >
+            <div aria-busy aria-label="Loading hackathons" className={GRID}>
               {Array.from({ length: 4 }).map((_, i) => (
                 <CardSkeleton key={i} />
               ))}
@@ -599,8 +597,8 @@ function Radar() {
   );
 }
 
-/** Two columns where the card is at least ~350px wide; one otherwise. */
-const GRID = "grid gap-4 md:grid-cols-2 lg:grid-cols-1 xl:grid-cols-2";
+/** Two columns where a card would still be ~350px wide; one otherwise. */
+const GRID = "grid gap-4 cols2:grid-cols-2";
 
 const sortLabel = (id: SortId) =>
   SORTS.find((s) => s.id === id)!.label.toLowerCase();

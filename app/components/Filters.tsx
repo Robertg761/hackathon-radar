@@ -127,6 +127,7 @@ export function Filters({
 
 /** "12 of 18 shown", a way to clear filters, and the sort order. */
 export function ResultsBar({
+  loading,
   shown,
   total,
   noun,
@@ -135,6 +136,7 @@ export function ResultsBar({
   sort,
   onSort,
 }: {
+  loading: boolean;
   shown: number;
   total: number;
   noun: string;
@@ -146,12 +148,18 @@ export function ResultsBar({
   return (
     <div className="mt-3 mb-4 flex min-h-9 flex-wrap items-center gap-x-3 gap-y-2">
       <p className="hud text-mute" aria-live="polite">
-        <span className="text-zinc-100">{shown}</span>
-        {shown !== total && <> of {total}</>} {noun}
-        {filtersActive > 0 && (
+        {loading ? (
+          "Reading the radar…"
+        ) : (
           <>
-            {" "}
-            · {filtersActive} {filtersActive === 1 ? "filter" : "filters"}
+            <span className="text-zinc-100">{shown}</span>
+            {shown !== total && <> of {total}</>} {noun}
+            {filtersActive > 0 && (
+              <>
+                {" "}
+                · {filtersActive} {filtersActive === 1 ? "filter" : "filters"}
+              </>
+            )}
           </>
         )}
       </p>
