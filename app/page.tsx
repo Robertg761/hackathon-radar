@@ -332,7 +332,7 @@ function Radar() {
           </h1>
           <p className="mt-4 max-w-xl text-base text-zinc-300 sm:text-lg">
             {stats && stats.open > 0
-              ? `Out of ${stats.open} open hackathons`
+              ? `Out of ${stats.open} open ${stats.open === 1 ? "hackathon" : "hackathons"}`
               : "Every open hackathon"}{" "}
             from Devpost, MLH, Luma, Devfolio, DoraHacks and lablab.ai, ranked
             for you with every point explained. It learns your taste as you go.

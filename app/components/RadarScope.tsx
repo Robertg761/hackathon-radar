@@ -83,7 +83,7 @@ export function RadarScope({
         role="img"
         aria-label={
           blips
-            ? `Radar scope showing ${placed.length} open hackathons. The closer a dot is to the centre, the better the fit; clockwise means more time before the deadline. The same hackathons are listed as cards below.`
+            ? `Radar scope showing ${placed.length} open ${placed.length === 1 ? "hackathon" : "hackathons"}. The closer a dot is to the centre, the better the fit; clockwise means more time before the deadline. The same hackathons are listed as cards below.`
             : "Radar scope, loading"
         }
         className="absolute inset-0 h-full w-full overflow-visible"
