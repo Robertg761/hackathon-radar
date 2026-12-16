@@ -1,14 +1,28 @@
 # Hackathon Radar
 
-Hackathon Radar finds hackathons that fit you and shows new matches live. It scrapes hackathon listings, turns each one into a clean record, scores it against your preferences, explains the score, and learns your taste from what you like, enter, and dismiss.
+**Stop scrolling hackathon lists. Hackathon Radar finds the ones that fit you, explains why, and shows new matches live.**
+
+**Try it:** https://hackathon-radar-six.vercel.app (no login)
 
 Built for [Build Break](https://buildbreak.sh) by a self-taught developer.
 
-**Live app:** https://hackathon-radar-six.vercel.app
+## The 30-second tour
+
+1. **Open the site.** Every listing on Devpost and MLH has already been scraped by [Firecrawl](https://firecrawl.dev), cleaned into one record, deduped across sites, and ranked for fit.
+2. **Tap "Why this score"** on any card. Every point is explained: online (+25), open to Canada (+15), locked to a sponsor's platform (−35), $25k in prizes (+24), 18 days to build (+10).
+3. **Like one, or dismiss one with a reason** ("Locked to a sponsor platform"). [Supermemory](https://supermemory.ai) stores it in *your own* memory space. About a minute later, similar listings move up or down, the card says why ("Similar to one you liked"), and "What Radar has learned" fills in.
+4. **Leave it open.** [Convex](https://convex.dev) crons keep scraping, and live queries push new matches onto the page with a **New** badge. No refresh needed.
+
+| Partner | What it does in Radar (real calls, not just installed) |
+|---|---|
+| **Convex** | The whole backend: schema, live queries, mutations, Node actions, crons, scheduled functions, HTTP action |
+| **Firecrawl** | Scrapes listing pages and rules pages with JSON-schema extraction, inside a monthly credit budget |
+| **Supermemory** | One memory space per visitor. Remembers reactions with reasons, searches them to re-rank, and reads the learned profile |
+| **Sentry** | Error tracking in the browser, server and edge, plus scraper and memory failures inside Convex actions |
 
 ## What it does
 
-- **Scrapes listings** from Devpost with [Firecrawl](https://firecrawl.dev). Firecrawl's JSON extraction turns each listing card into structured data. The best candidates then get a second read of their rules page for eligibility, platform lock-in, stack cost, and team rules. More sources (MLH, Luma, and others) plug in as one file each.
+- **Scrapes listings** from Devpost and MLH with Firecrawl. Firecrawl's JSON extraction turns each listing card into structured data. The best candidates then get a second read of their rules page for eligibility, platform lock-in, stack cost, and team rules. More sources plug in as one file each.
 - **Normalizes and dedupes.** Each hackathon becomes one record with its organizer, dates, deadline, prizes (with an estimated USD total), required platform, team rules, eligibility, online or in person, and source links. The same hackathon found on several sites merges into one.
 - **Scores and explains.** It ranks by fit: open-ended (no sponsor-platform lock-in), a free stack, online, eligible from Canada, bigger prizes, and enough runway before the deadline. Every point comes with a reason you can expand on the card.
 - **Updates live.** Convex cron jobs run the scrapes, and the UI uses Convex live queries, so new matches appear without a refresh and are flagged as **new since you last looked**.
@@ -16,6 +30,21 @@ Built for [Build Break](https://buildbreak.sh) by a self-taught developer.
 - **Personal for every visitor, no login.** Each browser gets an anonymous id. Your likes, dismissals, entered list, preferences, rankings and "new" marker are yours alone, and you get your own Supermemory space, so the radar learns your taste rather than everyone's. Scraped listings are shared.
 - **Reports errors.** Sentry captures browser and server errors in the Next.js app, plus Firecrawl and Supermemory failures inside Convex actions, tagged by area.
 - **Per-listing actions.** Like, dismiss with a reason, mark entered, open the source, and a live countdown to the deadline.
+- **Find things fast.** A first-visit walkthrough, a stats strip, search, and quick filters (online, open to Canada, $1k+ prizes, 7+ days left).
+
+## How it works
+
+```
+ Convex cron (every 4h)
+   └─ scrape.tick  ──► Firecrawl /scrape (JSON schema) ──► sources/*.parse ──► hackathons.upsertListings
+                                                                   (dedupe by normalized name, baseline score)
+                   ──► top unread candidates ──► Firecrawl rules page ──► applyEnrichment (eligibility, lock-in)
+
+ Browser (anonymous visitor id)
+   ├─ useQuery(hackathons.list) ── per-visitor score = prefs + Supermemory taste, re-ranked live
+   └─ like / dismiss / entered ──► userActions ──► memory.remember ──► Supermemory (visitor's namespace)
+                                                     └─ memory.refreshTaste ──► visitorTaste ──► live re-rank
+```
 
 ## Stack
 
