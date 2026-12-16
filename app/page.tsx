@@ -5,7 +5,14 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { api } from "@/convex/_generated/api";
 import { HackathonCard } from "./components/HackathonCard";
 import { Learned, Preferences, ScrapeLog } from "./components/Sidebar";
-import { useNow } from "./components/hooks";
+import {
+  Filters,
+  NO_FILTERS,
+  applyFilters,
+  type FilterState,
+} from "./components/Filters";
+import { Intro, useIntro } from "./components/Intro";
+import { timeAgo, useNow } from "./components/hooks";
 import { VisitorProvider, useVisitorId } from "./components/visitor";
 
 const VIEWS = [
@@ -41,6 +48,9 @@ function Radar() {
   const [scanning, setScanning] = useState(false);
   const [scanNote, setScanNote] = useState<string | null>(null);
   const [actions, setActions] = useState(0);
+  const [filters, setFilters] = useState<FilterState>(NO_FILTERS);
+  const intro = useIntro();
+  const status = useQuery(api.scrapeState.status);
 
   // Freeze "last looked" at the moment the page opened, so items stay marked
   // new for this visit. Anything that arrives live while open is new too.
@@ -48,8 +58,8 @@ function Radar() {
   const [baselineAt, setBaselineAt] = useState<number | null>(null);
   useEffect(() => {
     if (viewer && visitorId && baseline.current === null) {
-      // First visit: nothing is "new" yet; start the clock now.
-      const at = viewer.lastSeenAt ?? Date.now();
+      // First visit: treat anything found in the last day as new.
+      const at = viewer.lastSeenAt ?? Date.now() - 24 * 60 * 60 * 1000;
       baseline.current = at;
       setBaselineAt(at);
       if (viewer.lastSeenAt === null) void markAllSeen({ visitorId });
@@ -73,14 +83,31 @@ function Radar() {
     );
   }, [hackathons, baselineAt]);
 
+  // `now` ticks every second; filtering only needs hour precision.
+  const hourNow = Math.floor(now / 3_600_000) * 3_600_000;
   const sorted = useMemo(() => {
     if (!hackathons) return undefined;
+    const rows = applyFilters(hackathons, filters, hourNow);
     // New matches float to the top of the Matches view.
-    if (view !== "matches") return hackathons;
-    return [...hackathons].sort(
+    if (view !== "matches") return rows;
+    return [...rows].sort(
       (a, b) => Number(newIds.has(b._id)) - Number(newIds.has(a._id)),
     );
-  }, [hackathons, newIds, view]);
+  }, [hackathons, newIds, view, filters, hourNow]);
+
+  const stats = useMemo(() => {
+    if (!hackathons || view !== "matches") return null;
+    const topPrize = Math.max(
+      0,
+      ...hackathons.map((h) => h.prizeTotalUsd ?? 0),
+    );
+    return {
+      open: hackathons.length,
+      great: hackathons.filter((h) => h.score >= 110).length,
+      topPrize,
+    };
+  }, [hackathons, view]);
+  const lastScan = status?.runs.find((r) => r.status === "ok")?.startedAt;
 
   return (
     <div className="mx-auto max-w-7xl px-5 py-8 sm:px-8">
@@ -92,9 +119,24 @@ function Radar() {
           </h1>
           <p className="text-sm text-zinc-400">
             Hackathons that fit you, ranked and explained. New matches appear
-            live.
+            live.{" "}
+            <button
+              onClick={intro.show}
+              className="text-zinc-300 underline decoration-zinc-600 underline-offset-2 hover:text-white"
+            >
+              How it works
+            </button>
           </p>
         </div>
+        {lastScan && (
+          <span className="hidden items-center gap-2 text-xs text-zinc-500 sm:flex">
+            <span className="relative flex h-2 w-2">
+              <span className="ping-soft absolute inline-flex h-full w-full rounded-full bg-emerald-400" />
+              <span className="relative inline-flex h-2 w-2 rounded-full bg-emerald-400" />
+            </span>
+            Live · scanned {timeAgo(lastScan, now)}
+          </span>
+        )}
         <button
           disabled={scanning}
           onClick={async () => {
@@ -121,7 +163,30 @@ function Radar() {
         <p className="mt-2 text-right text-xs text-zinc-500">{scanNote}</p>
       )}
 
-      <div className="mt-8 grid gap-8 lg:grid-cols-[1fr_320px]">
+      <div className="mt-6">
+        <Intro open={intro.open} onClose={intro.close} />
+      </div>
+      {stats && (
+        <div className="mt-2 grid grid-cols-2 gap-3 sm:grid-cols-4">
+          <Stat label="Open matches" value={String(stats.open)} />
+          <Stat
+            label="Great fits"
+            value={String(stats.great)}
+            hint="score 110+"
+          />
+          <Stat
+            label="New for you"
+            value={String(newIds.size)}
+            accent={newIds.size > 0}
+          />
+          <Stat
+            label="Biggest prize pool"
+            value={stats.topPrize ? `$${stats.topPrize.toLocaleString()}` : "—"}
+          />
+        </div>
+      )}
+
+      <div className="mt-6 grid gap-8 lg:grid-cols-[1fr_320px]">
         <main>
           <nav className="mb-4 flex items-center gap-1 border-b border-zinc-800">
             {VIEWS.map((v) => (
@@ -138,6 +203,8 @@ function Radar() {
               </button>
             ))}
           </nav>
+
+          <Filters value={filters} onChange={setFilters} />
 
           {newIds.size > 0 && view === "matches" && (
             <div className="mb-4 flex items-center gap-3 rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-4 py-3 text-sm">
@@ -172,7 +239,19 @@ function Radar() {
               ))}
             </div>
           ) : sorted.length === 0 ? (
-            <EmptyState view={view} />
+            hackathons && hackathons.length > 0 ? (
+              <div className="rounded-2xl border border-dashed border-zinc-800 py-14 text-center text-sm text-zinc-400">
+                Nothing matches these filters.{" "}
+                <button
+                  onClick={() => setFilters(NO_FILTERS)}
+                  className="text-emerald-300 hover:underline"
+                >
+                  Clear filters
+                </button>
+              </div>
+            ) : (
+              <EmptyState view={view} />
+            )
           ) : (
             <div className="grid items-start gap-4 md:grid-cols-2">
               {sorted.map((h, i) => (
@@ -199,9 +278,51 @@ function Radar() {
         </aside>
       </div>
 
-      <footer className="mt-12 text-center text-xs text-zinc-600">
-        Built with Convex, Firecrawl and Supermemory for Build Break.
+      <footer className="mt-12 flex flex-wrap items-center justify-center gap-x-4 gap-y-1 text-xs text-zinc-600">
+        <span>
+          Built for Build Break with Convex, Firecrawl, Supermemory and Sentry.
+        </span>
+        <a
+          href="https://github.com/Robertg761/hackathon-radar"
+          className="hover:text-zinc-300"
+          target="_blank"
+          rel="noreferrer"
+        >
+          Source on GitHub
+        </a>
       </footer>
+    </div>
+  );
+}
+
+function Stat({
+  label,
+  value,
+  hint,
+  accent,
+}: {
+  label: string;
+  value: string;
+  hint?: string;
+  accent?: boolean;
+}) {
+  return (
+    <div
+      className={`rounded-xl border px-4 py-3 ${
+        accent
+          ? "border-emerald-500/40 bg-emerald-500/10"
+          : "border-zinc-800 bg-zinc-900/40"
+      }`}
+    >
+      <div
+        className={`font-mono text-xl font-semibold ${accent ? "text-emerald-200" : "text-zinc-50"}`}
+      >
+        {value}
+      </div>
+      <div className="text-xs text-zinc-500">
+        {label}
+        {hint && <span className="text-zinc-600"> · {hint}</span>}
+      </div>
     </div>
   );
 }

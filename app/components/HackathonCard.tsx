@@ -103,7 +103,9 @@ export function HackathonCard({
           <div className="font-mono text-lg font-semibold text-zinc-50">
             {h.prizeTotalUsd ? formatMoney(h.prizeTotalUsd) : "—"}
           </div>
-          <div className="text-[11px] text-zinc-500">prizes</div>
+          <div className="text-[11px] text-zinc-500">
+            prizes · via {sites.map(siteLabel).join(" + ")}
+          </div>
         </div>
       </div>
 
@@ -336,6 +338,10 @@ function ScoreRing({ score }: { score: number }) {
       </span>
     </div>
   );
+}
+
+function siteLabel(site: string) {
+  return site === "devpost" ? "Devpost" : site === "mlh" ? "MLH" : site === "luma" ? "Luma" : site;
 }
 
 function formatMoney(n: number) {
