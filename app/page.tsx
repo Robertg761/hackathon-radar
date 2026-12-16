@@ -1,11 +1,13 @@
 "use client";
 
 import { useAction, useMutation, useQuery } from "convex/react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api } from "@/convex/_generated/api";
+import { SORTS, sortRows, type SortId } from "@/lib/cards";
 import { HackathonCard } from "./components/HackathonCard";
 import {
   CalendarFeed,
+  ControlsDrawer,
   EmailAlerts,
   Learned,
   Preferences,
@@ -14,34 +16,44 @@ import {
 import {
   Filters,
   NO_FILTERS,
+  ResultsBar,
+  activeFilterCount,
   applyFilters,
   type FilterState,
 } from "./components/Filters";
 import { Intro, useIntro } from "./components/Intro";
-import { RadarScope } from "./components/RadarScope";
+import { RadarScope, ScopeLegend } from "./components/RadarScope";
+import { BellIcon, SlidersIcon } from "./components/icons";
 import { useGreatFitNotifications } from "./components/notify";
 import { timeAgo, useNow } from "./components/hooks";
+import { ToastProvider, useToast } from "./components/Toasts";
 import { VisitorProvider, useVisitorId } from "./components/visitor";
 
 const VIEWS = [
-  { id: "matches", label: "Matches" },
-  { id: "liked", label: "Liked" },
-  { id: "entered", label: "Entered" },
-  { id: "dismissed", label: "Dismissed" },
+  { id: "matches", label: "Matches", noun: "matches" },
+  { id: "liked", label: "Liked", noun: "liked" },
+  { id: "entered", label: "Entered", noun: "entered" },
+  { id: "dismissed", label: "Dismissed", noun: "dismissed" },
 ] as const;
 type View = (typeof VIEWS)[number]["id"];
+
+/** Cards shown before "Show more". Keeps the page a sane length on a phone. */
+const PAGE = 10;
 
 export default function Home() {
   return (
     <VisitorProvider>
-      <Radar />
+      <ToastProvider>
+        <Radar />
+      </ToastProvider>
     </VisitorProvider>
   );
 }
 
 function Radar() {
   const visitorId = useVisitorId();
-  const [view, setView] = useState<View>("matches");
+  const toast = useToast();
+  const [view, setViewState] = useState<View>("matches");
   // Matches always load: they drive the radar and the headline stats.
   const matches = useQuery(
     api.hackathons.list,
@@ -60,11 +72,28 @@ function Radar() {
   const scanNow = useAction(api.scrape.scanNow);
   const now = useNow(1000);
   const [scanning, setScanning] = useState(false);
-  const [scanNote, setScanNote] = useState<string | null>(null);
   const [actions, setActions] = useState(0);
-  const [filters, setFilters] = useState<FilterState>(NO_FILTERS);
+  const [filters, setFilterState] = useState<FilterState>(NO_FILTERS);
+  const [sort, setSortState] = useState<SortId>("fit");
+  const [limit, setLimit] = useState(PAGE);
+  const [controlsOpen, setControlsOpen] = useState(false);
+  const closeControls = useCallback(() => setControlsOpen(false), []);
   const intro = useIntro();
   const status = useQuery(api.scrapeState.status);
+
+  // Changing what the list shows starts again from the first page of cards.
+  const setView = (v: View) => {
+    setViewState(v);
+    setLimit(PAGE);
+  };
+  const setFilters = (f: FilterState) => {
+    setFilterState(f);
+    setLimit(PAGE);
+  };
+  const setSort = (s: SortId) => {
+    setSortState(s);
+    setLimit(PAGE);
+  };
 
   // Freeze "last looked" at the moment the page opened, so items stay marked
   // new for this visit. Anything that arrives live while open is new too.
@@ -101,13 +130,14 @@ function Radar() {
   const hourNow = Math.floor(now / 3_600_000) * 3_600_000;
   const sorted = useMemo(() => {
     if (!hackathons) return undefined;
-    const rows = applyFilters(hackathons, filters, hourNow);
-    // New matches float to the top of the Matches view.
-    if (view !== "matches") return rows;
-    return [...rows].sort(
+    const rows = sortRows(applyFilters(hackathons, filters, hourNow), sort);
+    // By fit, new matches float to the top of the Matches view.
+    if (view !== "matches" || sort !== "fit") return rows;
+    return rows.sort(
       (a, b) => Number(newIds.has(b._id)) - Number(newIds.has(a._id)),
     );
-  }, [hackathons, newIds, view, filters, hourNow]);
+  }, [hackathons, newIds, view, filters, sort, hourNow]);
+  const visible = useMemo(() => sorted?.slice(0, limit), [sorted, limit]);
 
   const stats = useMemo(() => {
     if (!matches) return null;
@@ -129,9 +159,48 @@ function Radar() {
     return upcoming[0];
   }, [matches, now]);
 
+  // Jump to a card from the scope, a stat or a toast. The card may be on a
+  // later page, filtered out or on another tab, so first make sure it is
+  // rendered, then scroll to it once it exists.
+  const target = useRef<string | null>(null);
+  const flash = (id: string) => {
+    const el = document.getElementById(`card-${id}`);
+    if (!el) return false;
+    el.scrollIntoView({
+      behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches
+        ? "auto"
+        : "smooth",
+      block: "center",
+    });
+    el.classList.remove("locate");
+    void el.offsetWidth;
+    el.classList.add("locate");
+    return true;
+  };
+  const locate = (id: string) => {
+    if (view === "matches" && flash(id)) return;
+    const at =
+      view === "matches" && sorted
+        ? sorted.findIndex((h) => h._id === id)
+        : -1;
+    if (at === -1) {
+      setViewState("matches");
+      setFilterState(NO_FILTERS);
+      setSortState("fit");
+    }
+    setLimit(at === -1 ? Number.MAX_SAFE_INTEGER : at + 1);
+    target.current = id;
+  };
+  useEffect(() => {
+    if (target.current && flash(target.current)) target.current = null;
+  });
+
   // A toast for each match that arrives while the page is open.
   const known = useRef<Set<string> | null>(null);
-  const [toasts, setToasts] = useState<{ id: string; name: string }[]>([]);
+  const locateRef = useRef(locate);
+  useEffect(() => {
+    locateRef.current = locate;
+  });
   useEffect(() => {
     if (!matches) return;
     if (known.current === null) {
@@ -140,111 +209,126 @@ function Radar() {
     }
     const fresh = matches.filter((h) => !known.current!.has(h._id));
     fresh.forEach((h) => known.current!.add(h._id));
-    if (fresh.length === 0) return;
-    queueMicrotask(() =>
-      setToasts((t) =>
-        [
-          ...t,
-          ...fresh.slice(0, 3).map((h) => ({ id: h._id, name: h.name })),
-        ].slice(-3),
-      ),
+    fresh.slice(0, 3).forEach((h) =>
+      toast({
+        key: `new-${h._id}`,
+        label: "New signal · tap to view",
+        text: h.name,
+        onOpen: () => locateRef.current(h._id),
+        ms: 8000,
+      }),
     );
-    const ids = fresh.map((h) => h._id);
-    setTimeout(
-      () => setToasts((t) => t.filter((x) => !ids.some((i) => i === x.id))),
-      7000,
-    );
-  }, [matches]);
-
-  const locate = (id: string) => {
-    const el = document.getElementById(`card-${id}`);
-    if (!el) return;
-    el.scrollIntoView({ behavior: "smooth", block: "center" });
-    el.classList.remove("locate");
-    void el.offsetWidth;
-    el.classList.add("locate");
-  };
+  }, [matches, toast]);
 
   const runScan = async () => {
     setScanning(true);
-    setScanNote(null);
     try {
       const r = await scanNow({});
-      if (!r.started) setScanNote(r.reason ?? "Scan skipped");
+      toast(
+        r.started
+          ? {
+              key: "scan",
+              label: "Scan complete",
+              text: "Anything new shows up on the radar and at the top of your matches.",
+            }
+          : {
+              key: "scan",
+              tone: "neutral",
+              label: "Scan skipped",
+              text: r.reason ?? "Try again in a few minutes.",
+            },
+      );
     } catch (e) {
-      setScanNote(e instanceof Error ? e.message : "Scan failed");
+      toast({
+        key: "scan",
+        tone: "coral",
+        label: "Scan failed",
+        text: e instanceof Error ? e.message : "Try again in a moment.",
+      });
     } finally {
       setScanning(false);
     }
   };
 
+  const filtersActive = activeFilterCount(filters);
+  const viewMeta = VIEWS.find((v) => v.id === view)!;
+  const more = sorted && visible ? sorted.length - visible.length : 0;
+
   return (
-    <div className="mx-auto max-w-[1360px] px-4 pb-10 sm:px-8">
+    <div className="mx-auto max-w-[1360px] px-4 pb-28 sm:px-8 lg:pb-10">
+      <a
+        href="#matches"
+        className="btn btn-signal sr-only z-[70] focus:not-sr-only focus:fixed focus:top-3 focus:left-3"
+      >
+        Skip to matches
+      </a>
       <header className="flex items-center gap-3 border-b border-line py-4">
-        <RadarLogo />
+        <span className="max-[359px]:hidden">
+          <RadarLogo />
+        </span>
         <div className="mr-auto leading-none">
-          <span className="font-display text-[15px] font-bold tracking-tight sm:text-base">
+          <span className="font-display text-[15px] font-bold tracking-tight whitespace-nowrap sm:text-base">
             HACKATHON<span className="text-signal"> RADAR</span>
           </span>
-          <span className="hud mt-1 hidden text-zinc-500 sm:block">
+          <span className="hud mt-1 hidden text-mute sm:block">
             Signal over noise · {SOURCE_COUNT} sources
           </span>
         </div>
         <button
+          type="button"
           onClick={intro.show}
-          className="hud hidden rounded-md px-3 py-2 text-zinc-400 transition hover:text-zinc-100 sm:block"
+          className="btn btn-quiet hud hidden sm:inline-flex"
         >
           How it works
         </button>
         {notify.supported && (
           <button
+            type="button"
             onClick={() => void notify.toggle()}
-            title="Browser notification when a new great fit appears while this tab is open"
-            className={`hud rounded-md border px-3 py-2 transition ${
-              notify.enabled
-                ? "border-signal/60 bg-signal/10 text-signal"
-                : "border-line text-zinc-300 hover:border-zinc-500"
-            }`}
+            aria-pressed={notify.enabled}
+            data-tip="Browser notification when a new great fit appears while this tab is open"
+            data-tip-side="end"
+            data-tip-below
+            className={`btn hud [&::after]:w-64 [&::after]:text-left [&::after]:leading-snug [&::after]:whitespace-normal ${notify.enabled ? "btn-on" : ""}`}
           >
+            <BellIcon
+              className="hidden h-3.5 w-3.5 sm:block"
+              filled={notify.enabled}
+            />
             {notify.enabled ? "Alerts on" : "Alert me"}
           </button>
         )}
       </header>
 
-      <section className="grid items-center gap-6 py-8 md:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)] md:gap-12 md:py-12">
-        <div className="mx-auto w-full max-w-[460px] md:order-2">
-          <RadarScope
-            blips={matches}
-            newIds={newIds}
-            now={now}
-            onSelect={locate}
-          />
-          <p className="hud mt-3 text-center text-zinc-600">
-            Closer = better fit · clockwise = more time
-          </p>
-        </div>
-        <div>
-          <p className="hud flex items-center gap-2 text-signal">
+      <section className="grid gap-x-12 gap-y-7 py-8 [grid-template-areas:'text''scope''stats'] md:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)] md:py-12 md:[grid-template-areas:'text_scope''stats_scope']">
+        <div className="self-end [grid-area:text]">
+          <p className="hud flex items-center gap-2 text-signal" aria-live="polite">
             <span className="relative flex h-2 w-2">
               <span className="ping-soft absolute inline-flex h-full w-full rounded-full bg-signal" />
               <span className="relative inline-flex h-2 w-2 rounded-full bg-signal" />
             </span>
-            Live{lastScan ? ` · last scan ${timeAgo(lastScan, now)}` : ""}
+            {scanning
+              ? "Scanning sources…"
+              : `Live${lastScan && now ? ` · last scan ${timeAgo(lastScan, now)}` : ""}`}
           </p>
           <h1 className="mt-4 font-display text-[34px] leading-[1.05] font-bold tracking-tight text-balance sm:text-5xl lg:text-[58px]">
             {stats ? (
-              <>
-                <span key={stats.great} className="count-flash text-signal">
-                  {stats.great}
-                </span>{" "}
-                great {stats.great === 1 ? "fit" : "fits"} on your radar.
-              </>
+              stats.open === 0 ? (
+                "Scanning for hackathons that fit you."
+              ) : (
+                <>
+                  <span key={stats.great} className="count-flash text-signal">
+                    {stats.great}
+                  </span>{" "}
+                  great {stats.great === 1 ? "fit" : "fits"} on your radar.
+                </>
+              )
             ) : (
               "Hackathons that fit you, found live."
             )}
           </h1>
-          <p className="mt-4 max-w-xl text-base text-zinc-400 sm:text-lg">
-            {stats
+          <p className="mt-4 max-w-xl text-base text-zinc-300 sm:text-lg">
+            {stats && stats.open > 0
               ? `Out of ${stats.open} open hackathons`
               : "Every open hackathon"}{" "}
             from Devpost, MLH, Luma, Devfolio, DoraHacks and lablab.ai, ranked
@@ -253,9 +337,11 @@ function Radar() {
           </p>
           <div className="mt-6 flex flex-wrap items-center gap-3">
             <button
+              type="button"
               disabled={scanning}
+              aria-busy={scanning}
               onClick={runScan}
-              className="group flex items-center gap-2.5 rounded-md bg-signal px-5 py-3 font-display text-sm font-bold text-ink shadow-[0_0_30px_-6px_rgba(92,255,176,0.7)] transition hover:shadow-[0_0_40px_-4px_rgba(92,255,176,0.9)] disabled:opacity-70"
+              className="btn btn-signal btn-lg text-sm shadow-[0_0_30px_-6px_rgba(92,255,176,0.7)] hover:shadow-[0_0_40px_-4px_rgba(92,255,176,0.9)] disabled:opacity-80"
             >
               <span
                 className={`h-2 w-2 rounded-full bg-ink ${scanning ? "ping-soft" : ""}`}
@@ -264,76 +350,112 @@ function Radar() {
             </button>
             <a
               href="#matches"
-              className="rounded-md border border-line px-5 py-3 font-display text-sm font-bold text-zinc-200 transition hover:border-signal/50"
+              className="btn btn-lg font-display text-sm font-bold"
             >
               SEE MATCHES
             </a>
-            {scanNote && (
-              <span className="text-xs text-zinc-500">{scanNote}</span>
-            )}
           </div>
-          {stats && (
-            <dl className="mt-8 grid grid-cols-2 gap-px overflow-hidden rounded-md border border-line bg-line sm:grid-cols-4">
-              <Stat label="Open" value={String(stats.open)} />
-              <Stat
-                label="New for you"
-                value={String(newIds.size)}
-                accent={newIds.size > 0}
-              />
-              <Stat
-                label="Top prize pool"
-                value={
-                  stats.topPrize
-                    ? `$${Math.round(stats.topPrize / 1000)}k`
-                    : "—"
-                }
-              />
-              <Stat
-                label="Next deadline"
-                value={
-                  closest?.deadlineAt
-                    ? `${Math.ceil((closest.deadlineAt - now) / 86_400_000)}d`
-                    : "—"
-                }
-                warn
-                title={closest?.name}
-              />
-            </dl>
-          )}
         </div>
+
+        <div className="min-w-0 self-center [grid-area:scope]">
+          <div className="mx-auto w-full max-w-[300px] sm:max-w-[380px] md:max-w-[460px]">
+            <RadarScope
+              blips={matches}
+              newIds={newIds}
+              now={now}
+              scanning={scanning}
+              onSelect={locate}
+            />
+          </div>
+          <ScopeLegend />
+        </div>
+
+        <dl className="grid grid-cols-2 gap-px self-start overflow-hidden rounded-md border border-line bg-line [grid-area:stats] sm:grid-cols-4">
+          <Stat label="Open" value={stats ? String(stats.open) : null} />
+          <Stat
+            label="New for you"
+            value={stats ? String(newIds.size) : null}
+            accent={newIds.size > 0}
+          />
+          <Stat
+            label="Top prize pool"
+            value={
+              stats
+                ? stats.topPrize
+                  ? `$${Math.round(stats.topPrize / 1000)}k`
+                  : "—"
+                : null
+            }
+          />
+          <Stat
+            label="Next deadline"
+            value={
+              stats
+                ? closest?.deadlineAt
+                  ? `${Math.ceil((closest.deadlineAt - now) / 86_400_000)}d`
+                  : "—"
+                : null
+            }
+            warn
+            hint={closest ? `Show ${closest.name}` : undefined}
+            onClick={closest ? () => locate(closest._id) : undefined}
+          />
+        </dl>
       </section>
 
       <Intro open={intro.open} onClose={intro.close} />
 
       <div
         id="matches"
-        className="grid scroll-mt-4 grid-cols-1 gap-8 lg:grid-cols-[minmax(0,1fr)_340px]"
+        className="grid scroll-mt-0 grid-cols-1 gap-8 lg:grid-cols-[minmax(0,1fr)_340px]"
       >
         <main className="min-w-0">
-          <nav className="mb-4 flex items-center gap-1 overflow-x-auto border-b border-line">
+          <nav
+            aria-label="Lists"
+            className="no-scrollbar sticky top-0 z-30 -mx-4 mb-4 flex items-center gap-1 overflow-x-auto border-b border-line bg-ink/90 px-4 backdrop-blur-md sm:-mx-8 sm:px-8 lg:mx-0 lg:px-0"
+          >
             {VIEWS.map((v) => (
               <button
                 key={v.id}
+                type="button"
                 onClick={() => setView(v.id)}
-                className={`hud -mb-px shrink-0 border-b-2 px-3 py-3 transition ${
+                aria-current={view === v.id ? "page" : undefined}
+                className={`hud -mb-px shrink-0 border-b-2 px-3 py-3.5 transition-colors focus-visible:outline-offset-[-2px] ${
                   view === v.id
                     ? "border-signal text-zinc-50"
-                    : "border-transparent text-zinc-500 hover:text-zinc-300"
+                    : "border-transparent text-mute hover:text-zinc-50"
                 }`}
               >
                 {v.label}
                 {v.id === "matches" && stats ? (
                   <span className="ml-1.5 text-signal">{stats.open}</span>
+                ) : v.id === view && other ? (
+                  <span className="ml-1.5 text-signal">{other.length}</span>
                 ) : null}
               </button>
             ))}
           </nav>
 
           <Filters value={filters} onChange={setFilters} />
+          <ResultsBar
+            shown={visible?.length ?? 0}
+            total={sorted?.length ?? 0}
+            noun={
+              view === "matches"
+                ? sorted?.length === 1
+                  ? "match"
+                  : "matches"
+                : viewMeta.noun
+            }
+            filtersActive={filtersActive}
+            onClear={() => setFilters(NO_FILTERS)}
+            sort={sort}
+            onSort={setSort}
+          />
 
           {newIds.size > 0 && view === "matches" && (
-            <div className="mb-4 flex items-center gap-3 rounded-md border border-signal/35 bg-signal/[0.07] px-4 py-3 text-sm">
-              <span className="relative flex h-2.5 w-2.5">
+            <div className="mb-4 flex items-center gap-3 rounded-md border border-signal/35 bg-signal/[0.07] py-1.5 pr-1.5 pl-4 text-sm">
+              <span className="relative flex h-2.5 w-2.5 shrink-0">
                 <span className="ping-soft absolute inline-flex h-full w-full rounded-full bg-signal" />
                 <span className="relative inline-flex h-2.5 w-2.5 rounded-full bg-signal" />
               </span>
@@ -344,99 +466,129 @@ function Radar() {
                 since you last looked
               </span>
               <button
+                type="button"
                 onClick={async () => {
                   if (visitorId) await markAllSeen({ visitorId });
                   baseline.current = Date.now();
                   setBaselineAt(Date.now());
                 }}
-                className="hud ml-auto shrink-0 whitespace-nowrap text-signal/80 hover:text-signal"
+                className="btn btn-quiet btn-sm hud ml-auto shrink-0 text-signal hover:text-signal"
               >
                 Mark seen
               </button>
             </div>
           )}
 
-          {sorted === undefined ? (
-            <div className="grid gap-4 xl:grid-cols-2">
+          {visible === undefined || sorted === undefined ? (
+            <div
+              aria-busy
+              aria-label="Loading hackathons"
+              className={GRID}
+            >
               {Array.from({ length: 4 }).map((_, i) => (
-                <div
-                  key={i}
-                  className="h-60 animate-pulse rounded-md border border-line bg-panel/60"
-                />
+                <CardSkeleton key={i} />
               ))}
             </div>
           ) : sorted.length === 0 ? (
             hackathons && hackathons.length > 0 ? (
-              <div className="rounded-md border border-dashed border-line py-14 text-center text-sm text-zinc-400">
-                Nothing matches these filters.{" "}
+              <EmptyPanel
+                title="Nothing matches these filters"
+                text="Try a broader search, or switch a filter off."
+              >
                 <button
+                  type="button"
                   onClick={() => setFilters(NO_FILTERS)}
-                  className="text-signal hover:underline"
+                  className="btn btn-on btn-sm hud"
                 >
                   Clear filters
                 </button>
-              </div>
+              </EmptyPanel>
             ) : (
-              <EmptyState view={view} />
+              <EmptyState
+                view={view}
+                scanning={scanning}
+                onScan={runScan}
+                onMatches={() => setView("matches")}
+              />
             )
           ) : (
-            <div className="grid items-start gap-4 xl:grid-cols-2">
-              {sorted.map((h, i) => (
-                <div
-                  key={h._id}
-                  id={`card-${h._id}`}
-                  className="rounded-md"
-                  onClickCapture={() => setActions((n) => n + 1)}
-                >
-                  <HackathonCard
-                    h={h}
-                    isNew={newIds.has(h._id)}
-                    now={now}
-                    index={i}
-                  />
+            <>
+              <div className={GRID}>
+                {visible.map((h, i) => (
+                  <div
+                    key={h._id}
+                    id={`card-${h._id}`}
+                    className="scroll-mt-16 rounded-md"
+                    onClickCapture={() => setActions((n) => n + 1)}
+                  >
+                    <HackathonCard
+                      h={h}
+                      isNew={newIds.has(h._id)}
+                      now={now}
+                      index={i}
+                    />
+                  </div>
+                ))}
+              </div>
+              {more > 0 && (
+                <div className="mt-5 flex flex-wrap items-center justify-center gap-x-4 gap-y-2">
+                  <button
+                    type="button"
+                    onClick={() => setLimit((n) => n + PAGE)}
+                    className="btn btn-lg hud"
+                  >
+                    Show {Math.min(PAGE, more)} more
+                  </button>
+                  {more > PAGE && (
+                    <button
+                      type="button"
+                      onClick={() => setLimit(Number.MAX_SAFE_INTEGER)}
+                      className="btn btn-quiet btn-lg hud"
+                    >
+                      Show all {sorted.length}
+                    </button>
+                  )}
+                  <span className="hud w-full text-center text-faint">
+                    {more} lower-ranked{" "}
+                    {sort === "fit" ? "by fit" : `by ${sortLabel(sort)}`} not
+                    shown
+                  </span>
                 </div>
-              ))}
-            </div>
+              )}
+            </>
           )}
         </main>
 
-        <aside className="grid content-start gap-4">
+        <ControlsDrawer open={controlsOpen} onClose={closeControls}>
           <Preferences />
           <Learned refreshKey={Math.floor(actions / 3)} />
           <EmailAlerts />
           <CalendarFeed />
           <ScrapeLog now={now} />
-        </aside>
+        </ControlsDrawer>
       </div>
 
-      <div className="pointer-events-none fixed right-4 bottom-4 z-50 grid gap-2">
-        {toasts.map((t) => (
-          <button
-            key={t.id}
-            onClick={() => locate(t.id)}
-            className="card-in pointer-events-auto flex max-w-xs items-center gap-3 rounded-md border border-signal/50 bg-ink/95 px-4 py-3 text-left shadow-[0_0_30px_-8px_rgba(92,255,176,0.6)] backdrop-blur"
-          >
-            <span className="relative flex h-2.5 w-2.5 shrink-0">
-              <span className="ping-soft absolute inline-flex h-full w-full rounded-full bg-signal" />
-              <span className="relative inline-flex h-2.5 w-2.5 rounded-full bg-signal" />
-            </span>
-            <span>
-              <span className="hud block text-signal">New signal</span>
-              <span className="line-clamp-1 text-sm text-zinc-100">
-                {t.name}
-              </span>
-            </span>
-          </button>
-        ))}
-      </div>
+      {/* Phones and tablets: the control panels live in a drawer. */}
+      <button
+        type="button"
+        onClick={() => setControlsOpen(true)}
+        aria-haspopup="dialog"
+        aria-expanded={controlsOpen}
+        aria-controls="controls"
+        className="btn btn-lg hud fixed bottom-4 left-1/2 z-30 -translate-x-1/2 border-signal/50 bg-ink/90 text-signal shadow-[0_8px_30px_rgba(0,0,0,0.7),0_0_24px_-6px_rgba(92,255,176,0.6)] backdrop-blur-md active:translate-y-0 lg:hidden"
+      >
+        <SlidersIcon />
+        Tune radar
+        <span className="text-mute">· alerts</span>
+      </button>
 
       <footer className="mt-16 flex flex-wrap items-center justify-between gap-3 border-t border-line pt-6">
-        <span className="hud text-zinc-600">
+        <span className="hud text-faint">
           Built for Build Break · Convex · Firecrawl · Supermemory · Sentry
         </span>
         <a
           href="https://github.com/Robertg761/hackathon-radar"
-          className="hud text-zinc-500 hover:text-signal"
+          className="hud rounded-sm text-mute transition-colors hover:text-signal"
           target="_blank"
           rel="noreferrer"
         >
@@ -447,6 +599,12 @@ function Radar() {
   );
 }
 
+/** Two columns where the card is at least ~350px wide; one otherwise. */
+const GRID = "grid gap-4 md:grid-cols-2 lg:grid-cols-1 xl:grid-cols-2";
+
+const sortLabel = (id: SortId) =>
+  SORTS.find((s) => s.id === id)!.label.toLowerCase();
+
 const SOURCE_COUNT = 6;
 
 function Stat({
@@ -454,39 +612,148 @@ function Stat({
   value,
   accent,
   warn,
-  title,
+  hint,
+  onClick,
 }: {
   label: string;
-  value: string;
+  /** null while loading. */
+  value: string | null;
   accent?: boolean;
   warn?: boolean;
-  title?: string;
+  hint?: string;
+  onClick?: () => void;
 }) {
-  return (
-    <div className="bg-ink/90 px-4 py-3" title={title}>
-      <dt className="hud text-zinc-500">{label}</dt>
+  const body = (
+    <>
+      <dt className="hud text-mute">{label}</dt>
       <dd
         key={value}
-        className={`count-flash mt-1 font-mono text-2xl font-semibold ${
-          accent ? "text-signal" : warn ? "text-amber" : "text-zinc-50"
+        className={`mt-1 font-mono text-2xl font-semibold ${
+          value === null
+            ? ""
+            : `count-flash ${accent ? "text-signal" : warn ? "text-amber" : "text-zinc-50"}`
         }`}
       >
-        {value}
+        {value ?? <span className="skeleton block h-8 w-12" />}
       </dd>
+    </>
+  );
+  // A stat that leads somewhere is a button; the rest are plain figures.
+  return onClick ? (
+    <button
+      type="button"
+      onClick={onClick}
+      data-tip={hint}
+      className="bg-ink/90 px-4 py-3 text-left transition-colors hover:bg-raised focus-visible:outline-offset-[-2px] [&::after]:max-w-[14rem] [&::after]:truncate"
+    >
+      {body}
+    </button>
+  ) : (
+    <div className="bg-ink/90 px-4 py-3">{body}</div>
+  );
+}
+
+function CardSkeleton() {
+  return (
+    <div
+      aria-hidden
+      className="rounded-md border border-line bg-panel/70 p-4 pl-5 sm:p-5 sm:pl-6"
+    >
+      <div className="flex items-start gap-3">
+        <div className="grid flex-1 gap-2.5">
+          <div className="skeleton h-3 w-28" />
+          <div className="skeleton h-5 w-4/5" />
+        </div>
+        <div className="skeleton h-[52px] w-[52px] !rounded-full" />
+      </div>
+      <div className="skeleton mt-4 h-3.5 w-11/12" />
+      <div className="skeleton mt-2 h-3.5 w-2/3" />
+      <div className="mt-5 grid grid-cols-3 gap-4 border-y border-line py-3">
+        <div className="skeleton h-9" />
+        <div className="skeleton h-9" />
+        <div className="skeleton h-9" />
+      </div>
+      <div className="mt-3 flex gap-1.5">
+        <div className="skeleton h-5 w-14" />
+        <div className="skeleton h-5 w-24" />
+        <div className="skeleton h-5 w-20" />
+      </div>
+      <div className="mt-4 flex justify-end gap-2">
+        <div className="skeleton h-10 w-10" />
+        <div className="skeleton h-10 w-10" />
+        <div className="skeleton h-10 w-10" />
+        <div className="skeleton h-10 w-20" />
+      </div>
     </div>
   );
 }
 
-function EmptyState({ view }: { view: View }) {
-  const text =
-    view === "matches"
-      ? "No matches yet. Hit Scan now, or wait for the next scheduled scan."
-      : `Nothing ${view} yet.`;
+function EmptyPanel({
+  title,
+  text,
+  children,
+}: {
+  title: string;
+  text: string;
+  children?: React.ReactNode;
+}) {
   return (
-    <div className="grid place-items-center rounded-md border border-dashed border-line py-20 text-center">
-      <RadarLogo size={56} />
-      <p className="mt-4 text-sm text-zinc-400">{text}</p>
+    <div className="grid place-items-center rounded-md border border-dashed border-edge px-6 py-14 text-center">
+      <RadarLogo size={52} />
+      <p className="mt-4 font-medium text-zinc-100">{title}</p>
+      <p className="mt-1 max-w-sm text-sm text-mute">{text}</p>
+      {children && <div className="mt-4">{children}</div>}
     </div>
+  );
+}
+
+function EmptyState({
+  view,
+  scanning,
+  onScan,
+  onMatches,
+}: {
+  view: View;
+  scanning: boolean;
+  onScan: () => void;
+  onMatches: () => void;
+}) {
+  if (view === "matches")
+    return (
+      <EmptyPanel
+        title="No matches on the radar yet"
+        text="The radar scans on a schedule. Run a scan now, or leave this open and new signals will appear on their own."
+      >
+        <button
+          type="button"
+          disabled={scanning}
+          onClick={onScan}
+          className="btn btn-signal btn-sm text-[11px] tracking-wide"
+        >
+          {scanning ? "SCANNING…" : "SCAN NOW"}
+        </button>
+      </EmptyPanel>
+    );
+  const copy = {
+    liked: {
+      title: "Nothing liked yet",
+      text: "Tap the heart on a match to keep it here. Liked hackathons also shape what Radar ranks first.",
+    },
+    entered: {
+      title: "Nothing entered yet",
+      text: "Tap the tick on a hackathon you have entered to track it here and in your deadline calendar.",
+    },
+    dismissed: {
+      title: "Nothing dismissed",
+      text: "Hackathons you dismiss land here. You can restore any of them later.",
+    },
+  }[view];
+  return (
+    <EmptyPanel {...copy}>
+      <button type="button" onClick={onMatches} className="btn btn-sm hud">
+        Back to matches
+      </button>
+    </EmptyPanel>
   );
 }
 
