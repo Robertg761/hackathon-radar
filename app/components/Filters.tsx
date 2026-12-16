@@ -64,32 +64,42 @@ export function Filters({
     { key: "enoughTime", label: "7+ days left" },
   ];
   return (
-    <div className="mb-4 flex flex-wrap items-center gap-2">
-      <div className="relative min-w-[200px] flex-1">
-        <span className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-zinc-500">
-          ⌕
-        </span>
+    <div className="mb-4 flex flex-col gap-2 sm:flex-row sm:items-center">
+      <div className="relative min-w-0 flex-1">
+        <svg
+          viewBox="0 0 16 16"
+          aria-hidden
+          className="pointer-events-none absolute top-1/2 left-3 h-3.5 w-3.5 -translate-y-1/2 text-zinc-500"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="1.6"
+        >
+          <circle cx="7" cy="7" r="4.5" />
+          <path d="m10.5 10.5 3.5 3.5" />
+        </svg>
         <input
           value={value.q}
           onChange={(e) => onChange({ ...value, q: e.target.value })}
           placeholder="Search names, themes, organizers"
-          className="w-full rounded-xl border border-zinc-800 bg-zinc-900/60 py-2 pr-3 pl-8 text-sm outline-none placeholder:text-zinc-600 focus:border-zinc-600"
+          className="w-full rounded-md border border-line bg-panel/80 py-2.5 pr-3 pl-9 text-sm outline-none placeholder:text-zinc-600 focus:border-signal/60"
         />
       </div>
-      {chips.map((c) => (
-        <button
-          key={c.key}
-          onClick={() => onChange({ ...value, [c.key]: !value[c.key] })}
-          aria-pressed={value[c.key]}
-          className={`rounded-full border px-3 py-1.5 text-xs transition ${
-            value[c.key]
-              ? "border-emerald-400/60 bg-emerald-400/10 text-emerald-200"
-              : "border-zinc-800 text-zinc-400 hover:border-zinc-600 hover:text-zinc-200"
-          }`}
-        >
-          {c.label}
-        </button>
-      ))}
+      <div className="-mx-4 flex gap-2 overflow-x-auto px-4 [scrollbar-width:none] sm:mx-0 sm:px-0">
+        {chips.map((c) => (
+          <button
+            key={c.key}
+            onClick={() => onChange({ ...value, [c.key]: !value[c.key] })}
+            aria-pressed={value[c.key]}
+            className={`hud shrink-0 rounded-md border px-3 py-2.5 whitespace-nowrap transition ${
+              value[c.key]
+                ? "border-signal/60 bg-signal/10 text-signal"
+                : "border-line text-zinc-400 hover:border-zinc-600 hover:text-zinc-200"
+            }`}
+          >
+            {c.label}
+          </button>
+        ))}
+      </div>
     </div>
   );
 }

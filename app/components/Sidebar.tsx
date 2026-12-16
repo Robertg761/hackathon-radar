@@ -105,7 +105,7 @@ export function Learned({ refreshKey }: { refreshKey: number }) {
         <ul className="grid gap-2 text-sm text-zinc-300">
           {state.lines.map((l) => (
             <li key={l} className="flex gap-2">
-              <span className="text-emerald-400">•</span>
+              <span className="text-signal">›</span>
               <span>{l}</span>
             </li>
           ))}
@@ -135,9 +135,9 @@ export function ScrapeLog({ now }: { now: number }) {
             {status.creditsUsed} / {status.creditBudget}
           </span>
         </div>
-        <div className="h-1.5 overflow-hidden rounded-full bg-zinc-800">
+        <div className="h-1.5 overflow-hidden rounded-full bg-line">
           <div
-            className="h-full rounded-full bg-emerald-400"
+            className="h-full rounded-full bg-signal shadow-[0_0_8px_#5cffb0]"
             style={{
               width: `${Math.min(100, (100 * status.creditsUsed) / status.creditBudget)}%`,
             }}
@@ -145,7 +145,7 @@ export function ScrapeLog({ now }: { now: number }) {
         </div>
       </div>
       {!status.firecrawlReady && (
-        <p className="text-xs text-amber-300">
+        <p className="text-xs text-amber">
           FIRECRAWL_API_KEY is not set on the Convex deployment.
         </p>
       )}
@@ -158,11 +158,11 @@ export function ScrapeLog({ now }: { now: number }) {
             <span
               className={`h-1.5 w-1.5 rounded-full ${
                 r.status === "ok"
-                  ? "bg-emerald-400"
+                  ? "bg-signal"
                   : r.status === "running"
-                    ? "bg-sky-400"
+                    ? "ping-soft bg-sky"
                     : r.status === "error"
-                      ? "bg-rose-400"
+                      ? "bg-coral"
                       : "bg-zinc-500"
               }`}
             />
@@ -196,9 +196,14 @@ function Panel({
   children: React.ReactNode;
 }) {
   return (
-    <section className="rounded-2xl border border-zinc-800 bg-zinc-900/50 p-5">
-      <h2 className="text-sm font-semibold text-zinc-100">{title}</h2>
-      {hint && <p className="mt-0.5 text-xs text-zinc-500">{hint}</p>}
+    <section className="rounded-md border border-line bg-panel/80 p-5">
+      <h2 className="hud flex items-center gap-2 text-zinc-200">
+        <span className="h-1 w-3 bg-signal" />
+        {title}
+      </h2>
+      {hint && (
+        <p className="mt-1.5 text-xs leading-relaxed text-zinc-500">{hint}</p>
+      )}
       <div className="mt-4 grid gap-3">{children}</div>
     </section>
   );
@@ -220,10 +225,10 @@ function Toggle({
         role="switch"
         aria-checked={checked}
         onClick={() => onChange(!checked)}
-        className={`relative h-5 w-9 rounded-full transition ${checked ? "bg-emerald-500" : "bg-zinc-700"}`}
+        className={`relative h-5 w-9 shrink-0 rounded-sm border transition ${checked ? "border-signal/70 bg-signal/20" : "border-line bg-black/40"}`}
       >
         <span
-          className={`absolute top-0.5 h-4 w-4 rounded-full bg-white transition-all ${checked ? "left-[18px]" : "left-0.5"}`}
+          className={`absolute top-[2px] h-3.5 w-3.5 rounded-[2px] transition-all ${checked ? "left-[17px] bg-signal shadow-[0_0_8px_#5cffb0]" : "left-[2px] bg-zinc-600"}`}
         />
       </button>
     </label>
@@ -252,7 +257,7 @@ function Slider({
     <label className="grid gap-1 text-sm text-zinc-300">
       <span className="flex justify-between">
         {label}
-        <span className="font-mono text-xs text-zinc-400">{format(local)}</span>
+        <span className="font-mono text-xs text-signal">{format(local)}</span>
       </span>
       <input
         type="range"
@@ -263,14 +268,14 @@ function Slider({
         onChange={(e) => setLocal(Number(e.target.value))}
         onPointerUp={() => onCommit(local)}
         onKeyUp={() => onCommit(local)}
-        className="accent-emerald-400"
+        className="accent-[#5cffb0]"
       />
     </label>
   );
 }
 
 function Skeleton() {
-  return <div className="h-16 animate-pulse rounded-lg bg-zinc-800/60" />;
+  return <div className="h-16 animate-pulse rounded-sm bg-white/[0.04]" />;
 }
 
 export function EmailAlerts() {
@@ -324,14 +329,14 @@ export function EmailAlerts() {
             value={email}
             onChange={(e) => setEmail(e.target.value)}
             placeholder="you@example.com"
-            className="min-w-0 flex-1 rounded-lg border border-zinc-700 bg-zinc-900 px-3 py-1.5 text-sm outline-none focus:border-zinc-500"
+            className="min-w-0 flex-1 rounded-md border border-line bg-black/40 px-3 py-1.5 text-sm outline-none placeholder:text-zinc-600 focus:border-signal/60"
           />
-          <button className="rounded-lg bg-emerald-400 px-3 py-1.5 text-xs font-semibold text-zinc-950 hover:bg-emerald-300">
-            Subscribe
+          <button className="rounded-md bg-signal px-3 py-1.5 font-display text-[11px] font-bold text-ink hover:brightness-110">
+            SUBSCRIBE
           </button>
         </form>
       )}
-      {error && <p className="text-xs text-rose-300">{error}</p>}
+      {error && <p className="text-xs text-coral">{error}</p>}
       {!state.ready && (
         <p className="text-xs text-zinc-500">
           Email sending isn&apos;t switched on yet; you&apos;ll get emails once
@@ -349,7 +354,10 @@ const SITE_URL = (process.env.NEXT_PUBLIC_CONVEX_URL ?? "").replace(
 
 export function CalendarFeed() {
   const visitorId = useVisitorId();
-  const token = useQuery(api.calendar.myFeed, visitorId ? { visitorId } : "skip");
+  const token = useQuery(
+    api.calendar.myFeed,
+    visitorId ? { visitorId } : "skip",
+  );
   const create = useMutation(api.calendar.createFeed);
   const [copied, setCopied] = useState(false);
   if (token === undefined || !visitorId || !SITE_URL) return null;
@@ -366,13 +374,13 @@ export function CalendarFeed() {
             href={`https://calendar.google.com/calendar/r?cid=${encodeURIComponent(webcal)}`}
             target="_blank"
             rel="noreferrer"
-            className="rounded-lg border border-zinc-700 px-3 py-1.5 text-zinc-200 hover:border-zinc-500"
+            className="rounded-md border border-line px-3 py-1.5 text-zinc-200 hover:border-signal/50"
           >
             Google Calendar
           </a>
           <a
             href={webcal}
-            className="rounded-lg border border-zinc-700 px-3 py-1.5 text-zinc-200 hover:border-zinc-500"
+            className="rounded-md border border-line px-3 py-1.5 text-zinc-200 hover:border-signal/50"
           >
             Apple / Outlook
           </a>
@@ -382,7 +390,7 @@ export function CalendarFeed() {
               setCopied(true);
               setTimeout(() => setCopied(false), 2000);
             }}
-            className="rounded-lg border border-zinc-700 px-3 py-1.5 text-zinc-400 hover:border-zinc-500 hover:text-zinc-200"
+            className="rounded-md border border-line px-3 py-1.5 text-zinc-400 hover:border-signal/50 hover:text-zinc-200"
           >
             {copied ? "Copied" : "Copy link"}
           </button>
@@ -390,7 +398,7 @@ export function CalendarFeed() {
       ) : (
         <button
           onClick={() => create({ visitorId })}
-          className="self-start rounded-lg bg-zinc-100 px-3 py-1.5 text-xs font-medium text-zinc-900 hover:bg-white"
+          className="self-start rounded-md border border-signal/50 px-3 py-1.5 text-xs font-medium text-signal hover:bg-signal/10"
         >
           Make my calendar link
         </button>

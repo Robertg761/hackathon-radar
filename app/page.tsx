@@ -18,6 +18,7 @@ import {
   type FilterState,
 } from "./components/Filters";
 import { Intro, useIntro } from "./components/Intro";
+import { RadarScope } from "./components/RadarScope";
 import { useGreatFitNotifications } from "./components/notify";
 import { timeAgo, useNow } from "./components/hooks";
 import { VisitorProvider, useVisitorId } from "./components/visitor";
@@ -41,10 +42,16 @@ export default function Home() {
 function Radar() {
   const visitorId = useVisitorId();
   const [view, setView] = useState<View>("matches");
-  const hackathons = useQuery(
+  // Matches always load: they drive the radar and the headline stats.
+  const matches = useQuery(
     api.hackathons.list,
-    visitorId ? { view, visitorId } : "skip",
+    visitorId ? { view: "matches", visitorId } : "skip",
   );
+  const other = useQuery(
+    api.hackathons.list,
+    visitorId && view !== "matches" ? { view, visitorId } : "skip",
+  );
+  const hackathons = view === "matches" ? matches : other;
   const viewer = useQuery(
     api.hackathons.viewerState,
     visitorId ? { visitorId } : "skip",
@@ -84,11 +91,11 @@ function Radar() {
   }, [markAllSeen, visitorId]);
 
   const newIds = useMemo(() => {
-    if (!hackathons || baselineAt === null) return new Set<string>();
+    if (!matches || baselineAt === null) return new Set<string>();
     return new Set(
-      hackathons.filter((h) => h.firstSeenAt > baselineAt).map((h) => h._id),
+      matches.filter((h) => h.firstSeenAt > baselineAt).map((h) => h._id),
     );
-  }, [hackathons, baselineAt]);
+  }, [matches, baselineAt]);
 
   // `now` ticks every second; filtering only needs hour precision.
   const hourNow = Math.floor(now / 3_600_000) * 3_600_000;
@@ -103,127 +110,221 @@ function Radar() {
   }, [hackathons, newIds, view, filters, hourNow]);
 
   const stats = useMemo(() => {
-    if (!hackathons || view !== "matches") return null;
-    const topPrize = Math.max(
-      0,
-      ...hackathons.map((h) => h.prizeTotalUsd ?? 0),
-    );
+    if (!matches) return null;
+    const topPrize = Math.max(0, ...matches.map((h) => h.prizeTotalUsd ?? 0));
     return {
-      open: hackathons.length,
-      great: hackathons.filter((h) => h.score >= 110).length,
+      open: matches.length,
+      great: matches.filter((h) => h.score >= 110).length,
       topPrize,
     };
-  }, [hackathons, view]);
+  }, [matches]);
   const lastScan = status?.runs.find((r) => r.status === "ok")?.startedAt;
-  const notify = useGreatFitNotifications(
-    view === "matches" ? hackathons : undefined,
-    newIds,
-  );
+  const notify = useGreatFitNotifications(matches, newIds);
+
+  const closest = useMemo(() => {
+    if (!matches || now === 0) return undefined;
+    const upcoming = matches
+      .filter((h) => h.deadlineAt && h.deadlineAt > now && h.score >= 80)
+      .sort((a, b) => a.deadlineAt! - b.deadlineAt!);
+    return upcoming[0];
+  }, [matches, now]);
+
+  // A toast for each match that arrives while the page is open.
+  const known = useRef<Set<string> | null>(null);
+  const [toasts, setToasts] = useState<{ id: string; name: string }[]>([]);
+  useEffect(() => {
+    if (!matches) return;
+    if (known.current === null) {
+      known.current = new Set(matches.map((h) => h._id));
+      return;
+    }
+    const fresh = matches.filter((h) => !known.current!.has(h._id));
+    fresh.forEach((h) => known.current!.add(h._id));
+    if (fresh.length === 0) return;
+    queueMicrotask(() =>
+      setToasts((t) =>
+        [
+          ...t,
+          ...fresh.slice(0, 3).map((h) => ({ id: h._id, name: h.name })),
+        ].slice(-3),
+      ),
+    );
+    const ids = fresh.map((h) => h._id);
+    setTimeout(
+      () => setToasts((t) => t.filter((x) => !ids.some((i) => i === x.id))),
+      7000,
+    );
+  }, [matches]);
+
+  const locate = (id: string) => {
+    const el = document.getElementById(`card-${id}`);
+    if (!el) return;
+    el.scrollIntoView({ behavior: "smooth", block: "center" });
+    el.classList.remove("locate");
+    void el.offsetWidth;
+    el.classList.add("locate");
+  };
+
+  const runScan = async () => {
+    setScanning(true);
+    setScanNote(null);
+    try {
+      const r = await scanNow({});
+      if (!r.started) setScanNote(r.reason ?? "Scan skipped");
+    } catch (e) {
+      setScanNote(e instanceof Error ? e.message : "Scan failed");
+    } finally {
+      setScanning(false);
+    }
+  };
 
   return (
-    <div className="mx-auto max-w-7xl px-5 py-8 sm:px-8">
-      <header className="flex flex-wrap items-center gap-4">
+    <div className="mx-auto max-w-[1360px] px-4 pb-10 sm:px-8">
+      <header className="flex items-center gap-3 border-b border-line py-4">
         <RadarLogo />
-        <div className="mr-auto">
-          <h1 className="text-xl font-semibold tracking-tight">
-            Hackathon Radar
-          </h1>
-          <p className="text-sm text-zinc-400">
-            Hackathons that fit you, ranked and explained. New matches appear
-            live.{" "}
-            <button
-              onClick={intro.show}
-              className="text-zinc-300 underline decoration-zinc-600 underline-offset-2 hover:text-white"
-            >
-              How it works
-            </button>
-          </p>
-        </div>
-        {lastScan && (
-          <span className="hidden items-center gap-2 text-xs text-zinc-500 sm:flex">
-            <span className="relative flex h-2 w-2">
-              <span className="ping-soft absolute inline-flex h-full w-full rounded-full bg-emerald-400" />
-              <span className="relative inline-flex h-2 w-2 rounded-full bg-emerald-400" />
-            </span>
-            Live · scanned {timeAgo(lastScan, now)}
+        <div className="mr-auto leading-none">
+          <span className="font-display text-[15px] font-bold tracking-tight sm:text-base">
+            HACKATHON<span className="text-signal"> RADAR</span>
           </span>
-        )}
+          <span className="hud mt-1 hidden text-zinc-500 sm:block">
+            Signal over noise · {SOURCE_COUNT} sources
+          </span>
+        </div>
+        <button
+          onClick={intro.show}
+          className="hud hidden rounded-md px-3 py-2 text-zinc-400 transition hover:text-zinc-100 sm:block"
+        >
+          How it works
+        </button>
         {notify.supported && (
           <button
             onClick={() => void notify.toggle()}
             title="Browser notification when a new great fit appears while this tab is open"
-            className={`rounded-xl border px-3 py-2 text-sm transition ${
+            className={`hud rounded-md border px-3 py-2 transition ${
               notify.enabled
-                ? "border-emerald-500/60 bg-emerald-500/10 text-emerald-200"
-                : "border-zinc-700 bg-zinc-900 text-zinc-300 hover:border-zinc-500"
+                ? "border-signal/60 bg-signal/10 text-signal"
+                : "border-line text-zinc-300 hover:border-zinc-500"
             }`}
           >
-            {notify.enabled ? "🔔 Alerts on" : "🔕 Alert me"}
+            {notify.enabled ? "Alerts on" : "Alert me"}
           </button>
         )}
-        <button
-          disabled={scanning}
-          onClick={async () => {
-            setScanning(true);
-            setScanNote(null);
-            try {
-              const r = await scanNow({});
-              if (!r.started) setScanNote(r.reason ?? "Scan skipped");
-            } catch (e) {
-              setScanNote(e instanceof Error ? e.message : "Scan failed");
-            } finally {
-              setScanning(false);
-            }
-          }}
-          className="flex items-center gap-2 rounded-xl border border-zinc-700 bg-zinc-900 px-4 py-2 text-sm font-medium transition hover:border-emerald-500/60 disabled:opacity-60"
-        >
-          <span
-            className={`h-2 w-2 rounded-full bg-emerald-400 ${scanning ? "ping-soft" : ""}`}
-          />
-          {scanning ? "Scanning…" : "Scan now"}
-        </button>
       </header>
-      {scanNote && (
-        <p className="mt-2 text-right text-xs text-zinc-500">{scanNote}</p>
-      )}
 
-      <div className="mt-6">
-        <Intro open={intro.open} onClose={intro.close} />
-      </div>
-      {stats && (
-        <div className="mt-2 grid grid-cols-2 gap-3 sm:grid-cols-4">
-          <Stat label="Open matches" value={String(stats.open)} />
-          <Stat
-            label="Great fits"
-            value={String(stats.great)}
-            hint="score 110+"
+      <section className="grid items-center gap-6 py-8 md:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)] md:gap-12 md:py-12">
+        <div className="mx-auto w-full max-w-[460px] md:order-2">
+          <RadarScope
+            blips={matches}
+            newIds={newIds}
+            now={now}
+            onSelect={locate}
           />
-          <Stat
-            label="New for you"
-            value={String(newIds.size)}
-            accent={newIds.size > 0}
-          />
-          <Stat
-            label="Biggest prize pool"
-            value={stats.topPrize ? `$${stats.topPrize.toLocaleString()}` : "—"}
-          />
+          <p className="hud mt-3 text-center text-zinc-600">
+            Closer = better fit · clockwise = more time
+          </p>
         </div>
-      )}
+        <div>
+          <p className="hud flex items-center gap-2 text-signal">
+            <span className="relative flex h-2 w-2">
+              <span className="ping-soft absolute inline-flex h-full w-full rounded-full bg-signal" />
+              <span className="relative inline-flex h-2 w-2 rounded-full bg-signal" />
+            </span>
+            Live{lastScan ? ` · last scan ${timeAgo(lastScan, now)}` : ""}
+          </p>
+          <h1 className="mt-4 font-display text-[34px] leading-[1.05] font-bold tracking-tight text-balance sm:text-5xl lg:text-[58px]">
+            {stats ? (
+              <>
+                <span key={stats.great} className="count-flash text-signal">
+                  {stats.great}
+                </span>{" "}
+                great {stats.great === 1 ? "fit" : "fits"} on your radar.
+              </>
+            ) : (
+              "Hackathons that fit you, found live."
+            )}
+          </h1>
+          <p className="mt-4 max-w-xl text-base text-zinc-400 sm:text-lg">
+            {stats
+              ? `Out of ${stats.open} open hackathons`
+              : "Every open hackathon"}{" "}
+            from Devpost, MLH, Luma, Devfolio, DoraHacks and lablab.ai, ranked
+            for you with every point explained. It learns your taste as you go.
+            No login.
+          </p>
+          <div className="mt-6 flex flex-wrap items-center gap-3">
+            <button
+              disabled={scanning}
+              onClick={runScan}
+              className="group flex items-center gap-2.5 rounded-md bg-signal px-5 py-3 font-display text-sm font-bold text-ink shadow-[0_0_30px_-6px_rgba(92,255,176,0.7)] transition hover:shadow-[0_0_40px_-4px_rgba(92,255,176,0.9)] disabled:opacity-70"
+            >
+              <span
+                className={`h-2 w-2 rounded-full bg-ink ${scanning ? "ping-soft" : ""}`}
+              />
+              {scanning ? "SCANNING…" : "SCAN NOW"}
+            </button>
+            <a
+              href="#matches"
+              className="rounded-md border border-line px-5 py-3 font-display text-sm font-bold text-zinc-200 transition hover:border-signal/50"
+            >
+              SEE MATCHES
+            </a>
+            {scanNote && (
+              <span className="text-xs text-zinc-500">{scanNote}</span>
+            )}
+          </div>
+          {stats && (
+            <dl className="mt-8 grid grid-cols-2 gap-px overflow-hidden rounded-md border border-line bg-line sm:grid-cols-4">
+              <Stat label="Open" value={String(stats.open)} />
+              <Stat
+                label="New for you"
+                value={String(newIds.size)}
+                accent={newIds.size > 0}
+              />
+              <Stat
+                label="Top prize pool"
+                value={
+                  stats.topPrize
+                    ? `$${Math.round(stats.topPrize / 1000)}k`
+                    : "—"
+                }
+              />
+              <Stat
+                label="Next deadline"
+                value={
+                  closest?.deadlineAt
+                    ? `${Math.ceil((closest.deadlineAt - now) / 86_400_000)}d`
+                    : "—"
+                }
+                warn
+                title={closest?.name}
+              />
+            </dl>
+          )}
+        </div>
+      </section>
 
-      <div className="mt-6 grid gap-8 lg:grid-cols-[1fr_320px]">
-        <main>
-          <nav className="mb-4 flex items-center gap-1 border-b border-zinc-800">
+      <Intro open={intro.open} onClose={intro.close} />
+
+      <div
+        id="matches"
+        className="grid scroll-mt-4 grid-cols-1 gap-8 lg:grid-cols-[minmax(0,1fr)_340px]"
+      >
+        <main className="min-w-0">
+          <nav className="mb-4 flex items-center gap-1 overflow-x-auto border-b border-line">
             {VIEWS.map((v) => (
               <button
                 key={v.id}
                 onClick={() => setView(v.id)}
-                className={`-mb-px border-b-2 px-3 py-2 text-sm transition ${
+                className={`hud -mb-px shrink-0 border-b-2 px-3 py-3 transition ${
                   view === v.id
-                    ? "border-emerald-400 text-zinc-50"
+                    ? "border-signal text-zinc-50"
                     : "border-transparent text-zinc-500 hover:text-zinc-300"
                 }`}
               >
                 {v.label}
+                {v.id === "matches" && stats ? (
+                  <span className="ml-1.5 text-signal">{stats.open}</span>
+                ) : null}
               </button>
             ))}
           </nav>
@@ -231,14 +332,16 @@ function Radar() {
           <Filters value={filters} onChange={setFilters} />
 
           {newIds.size > 0 && view === "matches" && (
-            <div className="mb-4 flex items-center gap-3 rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-4 py-3 text-sm">
+            <div className="mb-4 flex items-center gap-3 rounded-md border border-signal/35 bg-signal/[0.07] px-4 py-3 text-sm">
               <span className="relative flex h-2.5 w-2.5">
-                <span className="ping-soft absolute inline-flex h-full w-full rounded-full bg-emerald-400" />
-                <span className="relative inline-flex h-2.5 w-2.5 rounded-full bg-emerald-400" />
+                <span className="ping-soft absolute inline-flex h-full w-full rounded-full bg-signal" />
+                <span className="relative inline-flex h-2.5 w-2.5 rounded-full bg-signal" />
               </span>
-              <span className="text-emerald-100">
-                <strong>{newIds.size}</strong> new{" "}
-                {newIds.size === 1 ? "match" : "matches"} since you last looked
+              <span className="text-zinc-100">
+                <strong className="text-signal">
+                  {newIds.size} new {newIds.size === 1 ? "signal" : "signals"}
+                </strong>{" "}
+                since you last looked
               </span>
               <button
                 onClick={async () => {
@@ -246,29 +349,29 @@ function Radar() {
                   baseline.current = Date.now();
                   setBaselineAt(Date.now());
                 }}
-                className="ml-auto text-xs text-emerald-300 hover:text-emerald-100"
+                className="hud ml-auto shrink-0 whitespace-nowrap text-signal/80 hover:text-signal"
               >
-                Mark all seen
+                Mark seen
               </button>
             </div>
           )}
 
           {sorted === undefined ? (
-            <div className="grid gap-4 md:grid-cols-2">
+            <div className="grid gap-4 xl:grid-cols-2">
               {Array.from({ length: 4 }).map((_, i) => (
                 <div
                   key={i}
-                  className="h-56 animate-pulse rounded-2xl border border-zinc-800 bg-zinc-900/40"
+                  className="h-60 animate-pulse rounded-md border border-line bg-panel/60"
                 />
               ))}
             </div>
           ) : sorted.length === 0 ? (
             hackathons && hackathons.length > 0 ? (
-              <div className="rounded-2xl border border-dashed border-zinc-800 py-14 text-center text-sm text-zinc-400">
+              <div className="rounded-md border border-dashed border-line py-14 text-center text-sm text-zinc-400">
                 Nothing matches these filters.{" "}
                 <button
                   onClick={() => setFilters(NO_FILTERS)}
-                  className="text-emerald-300 hover:underline"
+                  className="text-signal hover:underline"
                 >
                   Clear filters
                 </button>
@@ -277,10 +380,12 @@ function Radar() {
               <EmptyState view={view} />
             )
           ) : (
-            <div className="grid items-start gap-4 md:grid-cols-2">
+            <div className="grid items-start gap-4 xl:grid-cols-2">
               {sorted.map((h, i) => (
                 <div
                   key={h._id}
+                  id={`card-${h._id}`}
+                  className="rounded-md"
                   onClickCapture={() => setActions((n) => n + 1)}
                 >
                   <HackathonCard
@@ -304,51 +409,70 @@ function Radar() {
         </aside>
       </div>
 
-      <footer className="mt-12 flex flex-wrap items-center justify-center gap-x-4 gap-y-1 text-xs text-zinc-600">
-        <span>
-          Built for Build Break with Convex, Firecrawl, Supermemory and Sentry.
+      <div className="pointer-events-none fixed right-4 bottom-4 z-50 grid gap-2">
+        {toasts.map((t) => (
+          <button
+            key={t.id}
+            onClick={() => locate(t.id)}
+            className="card-in pointer-events-auto flex max-w-xs items-center gap-3 rounded-md border border-signal/50 bg-ink/95 px-4 py-3 text-left shadow-[0_0_30px_-8px_rgba(92,255,176,0.6)] backdrop-blur"
+          >
+            <span className="relative flex h-2.5 w-2.5 shrink-0">
+              <span className="ping-soft absolute inline-flex h-full w-full rounded-full bg-signal" />
+              <span className="relative inline-flex h-2.5 w-2.5 rounded-full bg-signal" />
+            </span>
+            <span>
+              <span className="hud block text-signal">New signal</span>
+              <span className="line-clamp-1 text-sm text-zinc-100">
+                {t.name}
+              </span>
+            </span>
+          </button>
+        ))}
+      </div>
+
+      <footer className="mt-16 flex flex-wrap items-center justify-between gap-3 border-t border-line pt-6">
+        <span className="hud text-zinc-600">
+          Built for Build Break · Convex · Firecrawl · Supermemory · Sentry
         </span>
         <a
           href="https://github.com/Robertg761/hackathon-radar"
-          className="hover:text-zinc-300"
+          className="hud text-zinc-500 hover:text-signal"
           target="_blank"
           rel="noreferrer"
         >
-          Source on GitHub
+          Source on GitHub ↗
         </a>
       </footer>
     </div>
   );
 }
 
+const SOURCE_COUNT = 6;
+
 function Stat({
   label,
   value,
-  hint,
   accent,
+  warn,
+  title,
 }: {
   label: string;
   value: string;
-  hint?: string;
   accent?: boolean;
+  warn?: boolean;
+  title?: string;
 }) {
   return (
-    <div
-      className={`rounded-xl border px-4 py-3 ${
-        accent
-          ? "border-emerald-500/40 bg-emerald-500/10"
-          : "border-zinc-800 bg-zinc-900/40"
-      }`}
-    >
-      <div
-        className={`font-mono text-xl font-semibold ${accent ? "text-emerald-200" : "text-zinc-50"}`}
+    <div className="bg-ink/90 px-4 py-3" title={title}>
+      <dt className="hud text-zinc-500">{label}</dt>
+      <dd
+        key={value}
+        className={`count-flash mt-1 font-mono text-2xl font-semibold ${
+          accent ? "text-signal" : warn ? "text-amber" : "text-zinc-50"
+        }`}
       >
         {value}
-      </div>
-      <div className="text-xs text-zinc-500">
-        {label}
-        {hint && <span className="text-zinc-600"> · {hint}</span>}
-      </div>
+      </dd>
     </div>
   );
 }
@@ -359,30 +483,63 @@ function EmptyState({ view }: { view: View }) {
       ? "No matches yet. Hit Scan now, or wait for the next scheduled scan."
       : `Nothing ${view} yet.`;
   return (
-    <div className="grid place-items-center rounded-2xl border border-dashed border-zinc-800 py-20 text-center">
+    <div className="grid place-items-center rounded-md border border-dashed border-line py-20 text-center">
       <RadarLogo size={56} />
       <p className="mt-4 text-sm text-zinc-400">{text}</p>
     </div>
   );
 }
 
-function RadarLogo({ size = 40 }: { size?: number }) {
+function RadarLogo({ size = 34 }: { size?: number }) {
   return (
-    <svg width={size} height={size} viewBox="0 0 40 40" aria-hidden>
-      <defs>
-        <linearGradient id="sweep" x1="0" y1="0" x2="1" y2="0">
-          <stop offset="0" stopColor="#34d399" stopOpacity="0" />
-          <stop offset="1" stopColor="#34d399" stopOpacity="0.55" />
-        </linearGradient>
-      </defs>
-      <circle cx="20" cy="20" r="18" fill="#0b1210" stroke="#1f3b31" />
-      <circle cx="20" cy="20" r="12" fill="none" stroke="#1f3b31" />
-      <circle cx="20" cy="20" r="6" fill="none" stroke="#1f3b31" />
-      <g className="radar-sweep">
-        <path d="M20 20 L38 20 A18 18 0 0 0 32.7 7.3 Z" fill="url(#sweep)" />
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 40 40"
+      aria-hidden
+      className="shrink-0"
+    >
+      <circle
+        cx="20"
+        cy="20"
+        r="18.5"
+        fill="#07110e"
+        stroke="#5cffb0"
+        strokeOpacity="0.5"
+      />
+      <circle
+        cx="20"
+        cy="20"
+        r="12"
+        fill="none"
+        stroke="#5cffb0"
+        strokeOpacity="0.25"
+      />
+      <circle
+        cx="20"
+        cy="20"
+        r="5.5"
+        fill="none"
+        stroke="#5cffb0"
+        strokeOpacity="0.25"
+      />
+      <g className="sweep">
+        <path
+          d="M20 20 L20 1.5 A18.5 18.5 0 0 1 36 11 Z"
+          fill="#5cffb0"
+          fillOpacity="0.35"
+        />
+        <line
+          x1="20"
+          y1="20"
+          x2="36"
+          y2="11"
+          stroke="#5cffb0"
+          strokeWidth="1.2"
+        />
       </g>
-      <circle cx="27" cy="13" r="1.8" fill="#34d399" />
-      <circle cx="13" cy="25" r="1.4" fill="#34d399" opacity="0.7" />
+      <circle cx="27" cy="13" r="2" fill="#5cffb0" />
+      <circle cx="12.5" cy="25" r="1.5" fill="#5cffb0" opacity="0.6" />
     </svg>
   );
 }

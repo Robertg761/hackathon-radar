@@ -6,19 +6,22 @@ const KEY = "hackathon-radar-intro-done";
 
 const STEPS = [
   {
-    n: "1",
-    title: "Scans the web for you",
-    body: "Firecrawl reads Devpost, MLH, Luma, Devfolio, DoraHacks and lablab.ai on a schedule and turns every listing into one clean record. Duplicates across sites merge into one.",
+    n: "01",
+    tag: "Firecrawl",
+    title: "Scans the web",
+    body: "Devpost, MLH, Luma, Devfolio, DoraHacks and lablab.ai are read on a schedule. Every listing becomes one clean record, and duplicates across sites merge.",
   },
   {
-    n: "2",
-    title: "Scores the fit, and shows why",
-    body: "Online? Open to Canada? Locked to a sponsor's platform? Enough time to build? Every point is explained. Tap “Why this score”.",
+    n: "02",
+    tag: "Convex",
+    title: "Scores the fit, shows why",
+    body: "Online? Open to Canada? Locked to a sponsor's platform? Enough time to build? Every point is explained, and new matches appear live.",
   },
   {
-    n: "3",
+    n: "03",
+    tag: "Supermemory",
     title: "Learns your taste",
-    body: "Like, dismiss with a reason, or mark entered. Supermemory remembers it and re-ranks what comes next, just for you. No login.",
+    body: "Like, dismiss with a reason, or mark entered. Your own memory space re-ranks what comes next. No login.",
   },
 ];
 
@@ -32,34 +35,30 @@ export function Intro({
 }) {
   if (!open) return null;
   return (
-    <section className="card-in relative mb-6 overflow-hidden rounded-2xl border border-emerald-500/25 bg-gradient-to-br from-emerald-500/10 via-zinc-900/60 to-sky-500/5 p-5">
+    <section
+      id="intro"
+      className="card-in brackets mb-8 rounded-md border border-line bg-panel/70 p-5 sm:p-6"
+    >
       <div className="flex items-start justify-between gap-4">
-        <div>
-          <p className="text-[11px] font-semibold tracking-widest text-emerald-300 uppercase">
-            How it works
-          </p>
-          <h2 className="mt-1 text-lg font-semibold">
-            Stop scrolling hackathon lists. Let the radar find the good ones.
-          </h2>
-        </div>
+        <p className="hud text-signal">How it works</p>
         <button
           onClick={onClose}
-          className="shrink-0 rounded-lg bg-emerald-400 px-3 py-1.5 text-xs font-semibold text-zinc-950 hover:bg-emerald-300"
+          className="hud shrink-0 rounded-md border border-signal/50 px-3 py-1.5 text-signal hover:bg-signal/10"
         >
           Got it
         </button>
       </div>
-      <ol className="mt-4 grid gap-3 sm:grid-cols-3">
+      <ol className="mt-4 grid gap-5 sm:grid-cols-3 sm:gap-6">
         {STEPS.map((s) => (
-          <li
-            key={s.n}
-            className="rounded-xl border border-zinc-800 bg-zinc-950/40 p-4"
-          >
-            <span className="grid h-6 w-6 place-items-center rounded-full bg-emerald-400/15 font-mono text-xs text-emerald-300">
-              {s.n}
-            </span>
-            <p className="mt-2 text-sm font-medium text-zinc-100">{s.title}</p>
-            <p className="mt-1 text-xs leading-relaxed text-zinc-400">
+          <li key={s.n} className="border-l border-line pl-4">
+            <div className="flex items-baseline gap-3">
+              <span className="font-display text-2xl font-bold text-signal/90">
+                {s.n}
+              </span>
+              <span className="hud text-zinc-500">{s.tag}</span>
+            </div>
+            <p className="mt-2 font-medium text-zinc-100">{s.title}</p>
+            <p className="mt-1 text-sm leading-relaxed text-zinc-400">
               {s.body}
             </p>
           </li>
@@ -77,7 +76,16 @@ export function useIntro() {
   }, []);
   return {
     open,
-    show: () => setOpen(true),
+    show: () => {
+      setOpen(true);
+      setTimeout(
+        () =>
+          document
+            .getElementById("intro")
+            ?.scrollIntoView({ behavior: "smooth", block: "center" }),
+        50,
+      );
+    },
     close: () => {
       localStorage.setItem(KEY, "1");
       setOpen(false);

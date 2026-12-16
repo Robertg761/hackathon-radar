@@ -1,41 +1,177 @@
 @import "tailwindcss";
 
+/* Hackathon Radar: an instrument panel. Phosphor green for signal, amber for
+   time pressure, coral for problems, on a near-black blue-green field. */
 @theme inline {
   --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
-  --color-radar: #34d399;
+  --font-mono: var(--font-jb-mono);
+  --font-display: var(--font-unbounded);
+  --color-ink: #04070a;
+  --color-panel: #0a1014;
+  --color-line: #16232a;
+  --color-signal: #5cffb0;
+  --color-signal-dim: #1f6b4c;
+  --color-amber: #ffb547;
+  --color-coral: #ff6b7d;
+  --color-sky: #6cc7ff;
 }
 
 body {
   font-family: var(--font-geist-sans), system-ui, sans-serif;
+  background-color: var(--color-ink);
   background-image:
-    radial-gradient(60rem 30rem at 10% -10%, rgba(52, 211, 153, 0.08), transparent 60%),
-    radial-gradient(50rem 30rem at 110% 0%, rgba(56, 189, 248, 0.06), transparent 60%);
+    radial-gradient(70rem 40rem at 20% -10%, rgba(92, 255, 176, 0.07), transparent 60%),
+    radial-gradient(50rem 30rem at 100% 10%, rgba(108, 199, 255, 0.05), transparent 60%),
+    linear-gradient(rgba(92, 255, 176, 0.035) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(92, 255, 176, 0.035) 1px, transparent 1px);
+  background-size: auto, auto, 48px 48px, 48px 48px;
   background-attachment: fixed;
 }
 
-@keyframes radar-sweep {
+::selection {
+  background: rgba(92, 255, 176, 0.3);
+}
+
+/* HUD label: small mono caps used for section and field labels. */
+.hud {
+  font-family: var(--font-jb-mono), monospace;
+  font-size: 10.5px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
+/* Corner brackets drawn around a panel. */
+.brackets {
+  position: relative;
+}
+.brackets::before,
+.brackets::after {
+  content: "";
+  position: absolute;
+  width: 12px;
+  height: 12px;
+  border-color: var(--bracket, rgba(92, 255, 176, 0.45));
+  pointer-events: none;
+  transition: all 0.25s ease;
+}
+.brackets::before {
+  top: -1px;
+  left: -1px;
+  border-top: 1.5px solid;
+  border-left: 1.5px solid;
+}
+.brackets::after {
+  bottom: -1px;
+  right: -1px;
+  border-bottom: 1.5px solid;
+  border-right: 1.5px solid;
+}
+.brackets:hover::before,
+.brackets:hover::after {
+  width: 20px;
+  height: 20px;
+}
+
+/* Card variant: brackets on the right corners, shown on hover. */
+.brackets-r::before {
+  left: auto;
+  right: -1px;
+  border-left: 0;
+  border-right: 1.5px solid;
+  opacity: 0;
+}
+.brackets-r::after {
+  opacity: 0;
+}
+.brackets-r:hover::before,
+.brackets-r:hover::after {
+  opacity: 1;
+}
+
+/* Radar scope */
+@keyframes sweep {
   to {
     transform: rotate(360deg);
   }
 }
-.radar-sweep {
-  animation: radar-sweep 3.5s linear infinite;
+.sweep {
+  animation: sweep var(--sweep-period, 6s) linear infinite;
   transform-origin: 50% 50%;
+  transform-box: fill-box;
+}
+.sweep-origin {
+  transform-origin: 0 0;
+  transform-box: view-box;
+}
+
+/* A blip flares as the beam passes over it, then fades to a dim afterglow. */
+@keyframes blip {
+  0% { opacity: 1; r: var(--r-hot); }
+  12% { opacity: 0.85; }
+  100% { opacity: 0.28; r: var(--r); }
+}
+.blip {
+  animation: blip var(--sweep-period, 6s) linear infinite;
+}
+
+@keyframes ripple {
+  0% { transform: scale(0.4); opacity: 0.9; }
+  100% { transform: scale(3.2); opacity: 0; }
+}
+.ripple {
+  animation: ripple 2.2s cubic-bezier(0.2, 0.6, 0.3, 1) infinite;
+  transform-box: fill-box;
+  transform-origin: center;
 }
 
 @keyframes ping-soft {
   0% { transform: scale(1); opacity: 0.7; }
-  80%, 100% { transform: scale(2.2); opacity: 0; }
+  80%, 100% { transform: scale(2.4); opacity: 0; }
 }
 .ping-soft {
   animation: ping-soft 1.8s cubic-bezier(0, 0, 0.2, 1) infinite;
 }
 
+/* Cards enter with a short rise; new ones also get a scanline pass. */
 @keyframes card-in {
-  from { opacity: 0; transform: translateY(6px) scale(0.99); }
+  from { opacity: 0; transform: translateY(10px); }
   to { opacity: 1; transform: none; }
 }
 .card-in {
-  animation: card-in 0.35s ease-out both;
+  animation: card-in 0.45s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+@keyframes scan-pass {
+  0% { transform: translateY(-100%); opacity: 0; }
+  10% { opacity: 1; }
+  100% { transform: translateY(260%); opacity: 0; }
+}
+.scan-line {
+  position: absolute;
+  inset: 0 0 auto 0;
+  height: 40%;
+  background: linear-gradient(180deg, transparent, rgba(92, 255, 176, 0.12), transparent);
+  animation: scan-pass 3.2s ease-in-out infinite;
+  pointer-events: none;
+}
+
+/* Brief highlight when a blip on the scope is clicked. */
+@keyframes locate {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(92, 255, 176, 0); }
+  30% { box-shadow: 0 0 0 3px rgba(92, 255, 176, 0.6), 0 0 40px rgba(92, 255, 176, 0.35); }
+}
+.locate {
+  animation: locate 1.4s ease-out 2;
+}
+
+@keyframes count-flash {
+  from { color: var(--color-signal); text-shadow: 0 0 18px rgba(92, 255, 176, 0.8); }
+}
+.count-flash {
+  animation: count-flash 1.2s ease-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sweep, .blip, .ripple, .ping-soft, .scan-line, .card-in, .locate {
+    animation: none !important;
+  }
 }
