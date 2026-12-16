@@ -8,8 +8,8 @@ Built for [Build Break](https://buildbreak.sh) by a self-taught developer.
 
 ## The 30-second tour
 
-1. **Open the site.** Every listing on Devpost and MLH has already been scraped by [Firecrawl](https://firecrawl.dev), cleaned into one record, deduped across sites, and ranked for fit.
-2. **Tap "Why this score"** on any card. Every point is explained: online (+25), open to Canada (+15), locked to a sponsor's platform (−35), $25k in prizes (+24), 18 days to build (+10).
+1. **Open the site.** Listings from Devpost, MLH, Luma, Devfolio, DoraHacks and lablab.ai have already been scraped by [Firecrawl](https://firecrawl.dev), cleaned into one record, deduped across sites, and ranked for fit.
+2. **Read the verdict** on any card ("Great fit: online, $25k in prizes, open to Canada. But must build on X."), then tap **Why this score**. Every point is explained: online (+25), open to Canada (+15), locked to a sponsor's platform (−35), $25k in prizes (+24), 18 days to build (+10).
 3. **Like one, or dismiss one with a reason** ("Locked to a sponsor platform"). [Supermemory](https://supermemory.ai) stores it in *your own* memory space. About a minute later, similar listings move up or down, the card says why ("Similar to one you liked"), and "What Radar has learned" fills in.
 4. **Leave it open.** [Convex](https://convex.dev) crons keep scraping, and live queries push new matches onto the page with a **New** badge. No refresh needed.
 
@@ -22,7 +22,7 @@ Built for [Build Break](https://buildbreak.sh) by a self-taught developer.
 
 ## What it does
 
-- **Scrapes listings** from Devpost and MLH with Firecrawl. Firecrawl's JSON extraction turns each listing card into structured data. The best candidates then get a second read of their rules page for eligibility, platform lock-in, stack cost, and team rules. More sources plug in as one file each.
+- **Scrapes listings** from Devpost, MLH, Luma, Devfolio, DoraHacks and lablab.ai with Firecrawl. Firecrawl's JSON extraction turns each listing card into structured data. The best candidates then get a second read of their rules page for eligibility, platform lock-in, stack cost, and team rules. More sources plug in as one file each.
 - **Normalizes and dedupes.** Each hackathon becomes one record with its organizer, dates, deadline, prizes (with an estimated USD total), required platform, team rules, eligibility, online or in person, and source links. The same hackathon found on several sites merges into one.
 - **Scores and explains.** It ranks by fit: open-ended (no sponsor-platform lock-in), a free stack, online, eligible from Canada, bigger prizes, and enough runway before the deadline. Every point comes with a reason you can expand on the card.
 - **Updates live.** Convex cron jobs run the scrapes, and the UI uses Convex live queries, so new matches appear without a refresh and are flagged as **new since you last looked**.
@@ -30,6 +30,7 @@ Built for [Build Break](https://buildbreak.sh) by a self-taught developer.
 - **Personal for every visitor, no login.** Each browser gets an anonymous id. Your likes, dismissals, entered list, preferences, rankings and "new" marker are yours alone, and you get your own Supermemory space, so the radar learns your taste rather than everyone's. Scraped listings are shared.
 - **Reports errors.** Sentry captures browser and server errors in the Next.js app, plus Firecrawl and Supermemory failures inside Convex actions, tagged by area.
 - **Per-listing actions.** Like, dismiss with a reason, mark entered, open the source, and a live countdown to the deadline.
+- **Alerts.** Opt in to browser notifications for new great fits while the tab is open.
 - **Find things fast.** A first-visit walkthrough, a stats strip, search, and quick filters (online, open to Canada, $1k+ prizes, 7+ days left).
 
 ## How it works
@@ -98,4 +99,4 @@ Optional: set `NEXT_PUBLIC_SENTRY_DSN`, `SENTRY_ORG`, `SENTRY_PROJECT` and `SENT
 
 ## Adding a source
 
-Create `convex/sources/<site>.ts` that exports a `SourceDefinition` (listing URLs, a JSON schema, and a `parse` function), then add it to `convex/sources/index.ts`. Dedupe, scoring, enrichment, and the UI pick it up automatically.
+Most sites need no code: add a `genericSource({ id, label, url, baseUrl, everyHours })` entry to `convex/sources/index.ts`, and Firecrawl's JSON extraction reads the page (skipping meetups and talks). Sites that need custom parsing, like Devpost and MLH, get their own file in `convex/sources/` exporting a `SourceDefinition`. Dedupe, scoring, enrichment, and the UI pick up new sources automatically.
