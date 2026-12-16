@@ -38,6 +38,7 @@ const store = {
       h.myStatus ? [[h._id, h.myStatus as Status] as const] : [],
     ),
   ),
+  reasons: new Map<string, string>(),
   prefs: { ...(responses["preferences:get"] as Prefs) },
   email: null as string | null,
   feed: null as string | null,
@@ -100,6 +101,7 @@ function ranked(arrived: boolean) {
         score,
         scoreReasons: reasons,
         myStatus: store.status.get(h._id),
+        dismissReason: store.reasons.get(h._id),
       };
     })
     .sort((a, b) => b.score - a.score);
@@ -145,7 +147,13 @@ export function useMutation(f: FunctionReference<"mutation">) {
       await wait(120);
       switch (name) {
         case "hackathons:act": {
-          const { id, kind } = args as { id: string; kind: string };
+          const { id, kind, reason } = args as {
+            id: string;
+            kind: string;
+            reason?: string;
+          };
+          store.reasons.delete(id);
+          if (kind === "dismiss" && reason) store.reasons.set(id, reason);
           if (kind === "clear") store.status.delete(id);
           else
             store.status.set(

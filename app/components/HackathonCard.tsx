@@ -271,6 +271,12 @@ export function HackathonCard({
             {fit.taste.text}
           </p>
         )}
+        {status === "dismissed" && h.dismissReason && (
+          <p className="mt-1.5 line-clamp-2 text-xs text-mute">
+            <span className="text-coral">You dismissed this:</span>{" "}
+            {h.dismissReason}
+          </p>
+        )}
         {h.tagline && (
           <p className="mt-2 hidden text-sm text-mute sm:line-clamp-2">
             {h.tagline}

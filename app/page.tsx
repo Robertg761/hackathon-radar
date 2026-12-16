@@ -406,7 +406,7 @@ function Radar() {
         id="matches"
         className="grid scroll-mt-0 grid-cols-1 gap-8 lg:grid-cols-[minmax(0,1fr)_340px]"
       >
-        <main className="min-h-[70vh] min-w-0">
+        <main className="min-h-dvh min-w-0">
           <nav
             aria-label="Lists"
             className="no-scrollbar sticky top-0 z-30 -mx-4 mb-4 flex items-center gap-1 overflow-x-auto border-b border-line bg-ink/90 px-4 backdrop-blur-md sm:-mx-8 sm:px-8 lg:mx-0 lg:px-0"
