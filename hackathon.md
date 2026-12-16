@@ -2,7 +2,7 @@
 
 - **Project:** Hackathon Radar
 - **Event:** Build Break
-- **What it does:** Finds hackathons that fit you, scores and explains each one, and shows new matches live.
+- **What it does:** Finds hackathons that fit you, explains every score, learns each visitor's taste with no login, and shows new matches live.
 - **Live app:** https://hackathon-radar-six.vercel.app
 - **Repo:** https://github.com/Robertg761/hackathon-radar
 - **Frontend:** Vercel
@@ -13,7 +13,7 @@
 - **Auth:** none
 - **AI models:** none
 - **Started:** 2026-12-15T04:09:52Z
-- **Last updated:** 2026-12-15T23:13:27Z
+- **Last updated:** 2026-12-16T00:16:59Z
 
 ## Partner evidence
 
@@ -66,3 +66,10 @@ at read time, and each visitor has their own Supermemory space for learned taste
 Removed the owner lock, so the site is never read-only. Gave the slow MLH page a
 longer timeout and made failed scrapes back off so other sources keep refreshing
 (`convex/hackathons.ts`, `convex/memory.ts`, `convex/lib/visitor.ts`, `app/components/visitor.tsx`, `convex/scrape.ts`).
+
+### 2026-12-16 - b35edee
+Polished the demo for judges: a first-visit "How it works" walkthrough, a stats
+strip (open matches, great fits, new for you, biggest prize), search with quick
+filters, a live "scanned N minutes ago" indicator and source labels on each card.
+First-time visitors now see the last day's finds as new. Rewrote the README with
+a 30-second tour and partner table (`app/page.tsx`, `app/components/Intro.tsx`, `app/components/Filters.tsx`, `README.md`).
