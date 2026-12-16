@@ -130,13 +130,8 @@ function Radar() {
   const hourNow = Math.floor(now / 3_600_000) * 3_600_000;
   const sorted = useMemo(() => {
     if (!hackathons) return undefined;
-    const rows = sortRows(applyFilters(hackathons, filters, hourNow), sort);
-    // By fit, new matches float to the top of the Matches view.
-    if (view !== "matches" || sort !== "fit") return rows;
-    return rows.sort(
-      (a, b) => Number(newIds.has(b._id)) - Number(newIds.has(a._id)),
-    );
-  }, [hackathons, newIds, view, filters, sort, hourNow]);
+    return sortRows(applyFilters(hackathons, filters, hourNow), sort);
+  }, [hackathons, filters, sort, hourNow]);
   const visible = useMemo(() => sorted?.slice(0, limit), [sorted, limit]);
 
   const stats = useMemo(() => {
@@ -227,7 +222,7 @@ function Radar() {
           ? {
               key: "scan",
               label: "Scan complete",
-              text: "Anything new shows up on the radar and at the top of your matches.",
+              text: "Anything new is marked on the radar and in your matches.",
             }
           : {
               key: "scan",
@@ -456,17 +451,26 @@ function Radar() {
           />
 
           {newIds.size > 0 && view === "matches" && sorted?.length !== 0 && (
-            <div className="mb-4 flex items-center gap-3 rounded-md border border-signal/35 bg-signal/[0.07] py-1.5 pr-1.5 pl-4 text-sm">
+            <div className="mb-4 flex items-center gap-2 rounded-md border border-signal/35 bg-signal/[0.07] py-1.5 pr-1.5 pl-4 text-sm max-sm:[&>button]:px-2 sm:gap-3">
               <span className="relative flex h-2.5 w-2.5 shrink-0">
                 <span className="ping-soft absolute inline-flex h-full w-full rounded-full bg-signal" />
                 <span className="relative inline-flex h-2.5 w-2.5 rounded-full bg-signal" />
               </span>
               <span className="text-zinc-100">
-                <strong className="text-signal">
+                <strong className="whitespace-nowrap text-signal">
                   {newIds.size} new {newIds.size === 1 ? "signal" : "signals"}
-                </strong>{" "}
-                since you last looked
+                </strong>
+                <span className="hidden sm:inline"> since you last looked</span>
               </span>
+              {sort !== "newest" && (
+                <button
+                  type="button"
+                  onClick={() => setSort("newest")}
+                  className="btn btn-quiet btn-sm hud ml-auto shrink-0 text-signal hover:text-signal"
+                >
+                  Show first
+                </button>
+              )}
               <button
                 type="button"
                 onClick={async () => {
@@ -474,7 +478,7 @@ function Radar() {
                   baseline.current = Date.now();
                   setBaselineAt(Date.now());
                 }}
-                className="btn btn-quiet btn-sm hud ml-auto shrink-0 text-signal hover:text-signal"
+                className={`btn btn-quiet btn-sm hud shrink-0 text-signal hover:text-signal ${sort === "newest" ? "ml-auto" : ""}`}
               >
                 Mark seen
               </button>

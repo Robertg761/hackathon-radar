@@ -68,10 +68,9 @@ export function ToastProvider({ children }: { children: ReactNode }) {
       const id = nextId.current++;
       const toast: Toast = { ...input, id, ms: input.ms ?? 6000 };
       setToasts((list) =>
-        [
-          ...list.filter((x) => !toast.key || x.key !== toast.key),
-          toast,
-        ].slice(-MAX),
+        [...list.filter((x) => !toast.key || x.key !== toast.key), toast].slice(
+          -MAX,
+        ),
       );
       timers.current.set(
         id,
