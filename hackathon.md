@@ -13,7 +13,7 @@
 - **Auth:** none
 - **AI models:** none
 - **Started:** 2026-12-15T04:09:52Z
-- **Last updated:** 2026-12-16T00:24:55Z
+- **Last updated:** 2026-12-16T01:42:00Z
 
 ## Partner evidence
 
@@ -86,3 +86,16 @@ Added daily email digests of new great fits. Visitors subscribe with an address,
 Convex cron ranks new listings with each subscriber's own preferences and learned
 taste, and Resend sends the email with a one-click unsubscribe HTTP route. Sending
 stays off until a Resend key is set (`convex/alerts.ts`, `convex/alertsSend.ts`, `convex/integrations/resend.ts`, `convex/http.ts`).
+
+### 2026-12-16 - 461fc6d
+Subscribing to email alerts now sends a welcome email right away with the visitor's
+current great fits, so people can see alerts work without waiting for the daily
+digest. Earlier signups are covered by an idempotent backfill route, and the public
+`/status` route reports alert health as counts only (`convex/alertsSend.ts`, `convex/alerts.ts`, `convex/http.ts`).
+
+### 2026-12-16 - ecce56c
+Added a deadline calendar. Each card can download its deadline as an .ics event,
+and each visitor can subscribe Google, Apple or Outlook to a private feed of their
+liked and entered hackathons, with a reminder a day before. The feed is a Convex
+HTTP route keyed by a random token, so it updates as listings change (`convex/lib/ics.ts`, `convex/calendar.ts`, `app/components/Sidebar.tsx`).
+
