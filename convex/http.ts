@@ -10,7 +10,8 @@ const http = httpRouter();
 http.route({
   path: "/status",
   method: "GET",
-  handler: httpAction(async (ctx) => {
+  handler: httpAction(async (ctx, req) => {
+    const showAll = new URL(req.url).searchParams.get("all") === "1";
     const status = await ctx.runQuery(api.scrapeState.status, {});
     const matches = await ctx.runQuery(internal.hackathons.baselineTop, {});
     const alerts = await ctx.runQuery(internal.alerts.health, {});
@@ -32,6 +33,17 @@ http.route({
         format: h.format,
         reasons: h.scoreReasons,
       })),
+      // ?all=1 lists every open listing (public data) for auditing dedupe and parsing.
+      all: showAll
+        ? matches.map((h) => ({
+            name: h.name,
+            score: h.score,
+            sites: h.sources.map((s) => s.site).join("+"),
+            deadline: h.deadlineAt ? new Date(h.deadlineAt).toISOString().slice(0, 10) : null,
+            format: h.format,
+            prize: h.prizeTotalUsd ?? null,
+          }))
+        : undefined,
       runs: status.runs.map((r) => ({
         source: r.source,
         kind: r.kind,
