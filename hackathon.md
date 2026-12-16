@@ -13,7 +13,7 @@
 - **Auth:** none
 - **AI models:** none
 - **Started:** 2026-12-15T04:09:52Z
-- **Last updated:** 2026-12-16T00:22:15Z
+- **Last updated:** 2026-12-16T00:24:55Z
 
 ## Partner evidence
 
@@ -80,3 +80,9 @@ Firecrawl's JSON extraction reads any listing page and filters out meetups and t
 Cards now lead with a plain-language verdict ("Great fit: online, $25k in prizes,
 open to Canada. But must build on X.") and show the Supermemory taste reason.
 Added opt-in browser notifications for new great fits (`convex/sources/generic.ts`, `convex/lib/fit.ts`, `app/components/notify.ts`).
+
+### 2026-12-16 - a54f9c7
+Added daily email digests of new great fits. Visitors subscribe with an address, a
+Convex cron ranks new listings with each subscriber's own preferences and learned
+taste, and Resend sends the email with a one-click unsubscribe HTTP route. Sending
+stays off until a Resend key is set (`convex/alerts.ts`, `convex/alertsSend.ts`, `convex/integrations/resend.ts`, `convex/http.ts`).
