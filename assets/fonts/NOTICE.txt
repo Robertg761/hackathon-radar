@@ -23,4 +23,4 @@ licence URL are also in each file's own name table.
     https://github.com/vercel/geist-font
 
 All three are licensed under the SIL Open Font License, Version 1.1.
-The licence text is available at https://openfontlicense.org
+The full licence text is in OFL.txt, beside this file.
