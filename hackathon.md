@@ -13,7 +13,7 @@
 - **Auth:** none
 - **AI models:** none
 - **Started:** 2026-12-15T04:09:52Z
-- **Last updated:** 2026-12-17T00:40:01Z
+- **Last updated:** 2026-12-17T16:17:28Z
 
 ## Partner evidence
 
@@ -148,3 +148,14 @@ about 40 degrees after the beam had passed. Now one frame loop turns the beam an
 paints each blip from the beam's bearing: brightest as it is crossed, fading until
 the next pass, with new arrivals staying dark until the beam first finds them. A fast
 acquisition sweep builds the first picture, then eases to cruise speed (`app/components/RadarScope.tsx`, `lib/radar.ts`, `tests/radar.test.ts`).
+
+### 2026-12-17 - a23d2da, c6bed95
+Added organizer wording and a source link to eligibility cards. Firecrawl proposes
+an excerpt; the Convex enrichment pipeline only saves it if the captured page
+contains the matching complete lines. Older listings can say when wording hasn’t
+been verified. Checked Cloud9 and Codegeist against their official rules and
+verified that the live Convex query returns both rules links and a Quebec caveat
+for Canada. The public status endpoint now uses visitor-neutral scoring.
+The dismiss-and-restore ranking rehearsal used the labeled local mock; it did
+not exercise live Supermemory. (`convex/sources/detail.ts`,
+`convex/lib/verifiedOrganizerRules.ts`, `app/components/HackathonCard.tsx`).
