@@ -1,0 +1,26 @@
+Fonts for the share image (app/opengraph-image.tsx)
+====================================================
+
+Small static cuts of the three typefaces the site already loads through
+next/font, kept in the repository so the image can be drawn at build time
+without fetching anything.
+
+Each file is one weight of the upstream variable font, reduced to Basic Latin
+(U+0020 to U+007E) plus a few punctuation marks. Kerning is kept; hinting is
+removed. Nothing else about the outlines is changed. The copyright notice and
+licence URL are also in each file's own name table.
+
+  Unbounded-Bold.ttf        weight 700
+    Copyright 2022 The Unbounded Project Authors
+    https://github.com/googlefonts/unbounded
+
+  JetBrainsMono-Medium.ttf  weight 500
+    Copyright 2020 The JetBrains Mono Project Authors
+    https://github.com/JetBrains/JetBrainsMono
+
+  Geist-Regular.ttf         weight 400
+    Copyright 2024 The Geist Project Authors
+    https://github.com/vercel/geist-font
+
+All three are licensed under the SIL Open Font License, Version 1.1.
+The licence text is available at https://openfontlicense.org

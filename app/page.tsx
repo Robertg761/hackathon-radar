@@ -29,6 +29,7 @@ import {
 } from "./components/Filters";
 import { Intro, useIntro } from "./components/Intro";
 import { Picker, usePicker } from "./components/Picker";
+import { RadarMark } from "./components/RadarMark";
 import { RadarScope, ScopeLegend } from "./components/RadarScope";
 import { ScanTicker } from "./components/ScanTicker";
 import { useScoreDeltas } from "./components/scoreDeltas";
@@ -867,55 +868,5 @@ function EmptyState({
 }
 
 function RadarLogo({ size = 34 }: { size?: number }) {
-  return (
-    <svg
-      width={size}
-      height={size}
-      viewBox="0 0 40 40"
-      aria-hidden
-      className="shrink-0"
-    >
-      <circle
-        cx="20"
-        cy="20"
-        r="18.5"
-        fill="#07110e"
-        stroke="#5cffb0"
-        strokeOpacity="0.5"
-      />
-      <circle
-        cx="20"
-        cy="20"
-        r="12"
-        fill="none"
-        stroke="#5cffb0"
-        strokeOpacity="0.25"
-      />
-      <circle
-        cx="20"
-        cy="20"
-        r="5.5"
-        fill="none"
-        stroke="#5cffb0"
-        strokeOpacity="0.25"
-      />
-      <g className="sweep">
-        <path
-          d="M20 20 L20 1.5 A18.5 18.5 0 0 1 36 11 Z"
-          fill="#5cffb0"
-          fillOpacity="0.35"
-        />
-        <line
-          x1="20"
-          y1="20"
-          x2="36"
-          y2="11"
-          stroke="#5cffb0"
-          strokeWidth="1.2"
-        />
-      </g>
-      <circle cx="27" cy="13" r="2" fill="#5cffb0" />
-      <circle cx="12.5" cy="25" r="1.5" fill="#5cffb0" opacity="0.6" />
-    </svg>
-  );
+  return <RadarMark size={size} sweeping />;
 }

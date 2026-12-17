@@ -11,10 +11,32 @@ const display = Unbounded({
   weight: ["500", "700", "800"],
 });
 
+const title = "Hackathon Radar";
+const description =
+  "Finds hackathons that fit you, explains every score, and shows new matches live.";
+const pitch = "Hackathon Radar: hackathons that fit you, found live";
+
+// The share image and the icons are files beside this one (opengraph-image,
+// icon.svg, apple-icon, favicon.ico); Next.js adds their tags. `metadataBase`
+// makes their URLs absolute, which link previews require.
 export const metadata: Metadata = {
-  title: "Hackathon Radar",
-  description:
-    "Finds hackathons that fit you, explains every score, and shows new matches live.",
+  metadataBase: new URL("https://hackathon-radar-six.vercel.app"),
+  title,
+  description,
+  applicationName: title,
+  alternates: { canonical: "/" },
+  openGraph: {
+    type: "website",
+    url: "/",
+    siteName: title,
+    title: pitch,
+    description,
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: pitch,
+    description,
+  },
 };
 
 export const viewport: Viewport = { themeColor: "#04070a" };
