@@ -2,6 +2,7 @@ import type { QueryCtx } from "../_generated/server";
 import { countryChoice } from "./countries";
 import { eligibilityForVisitor } from "./eligibility";
 import { getPrefs } from "./prefs";
+import { withVerifiedOrganizerRules } from "./verifiedOrganizerRules";
 import { scoreHackathon } from "./scoring";
 
 /**
@@ -29,7 +30,8 @@ export async function rankForVisitor(ctx: QueryCtx, visitorId: string, now: numb
     ).map((t) => [t.hackathonId, t]),
   );
   const rows = await ctx.db.query("hackathons").withIndex("by_score").order("desc").take(300);
-  return rows.map((h) => {
+  return rows.map((row) => {
+    const h = withVerifiedOrganizerRules(row, now);
     const status = statuses.get(h._id);
     const taste = tastes.get(h._id);
     const eligible = eligibilityForVisitor(h, prefs.country);
