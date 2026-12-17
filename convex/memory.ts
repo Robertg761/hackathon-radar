@@ -26,7 +26,9 @@ const TASTE_CANDIDATES = 12;
 // queued → … → indexing → done), so look after 8 s and again after 20 s and
 // score as soon as it says "done". If it still isn't, score at 45 s anyway,
 // which is the fixed wait this app used before. Either way the 12 searches
-// run once per reaction.
+// run at most once per reaction, and once for a whole burst of reactions:
+// a refresh that comes due while a newer reaction from the same visitor is
+// on its way is skipped, because that one's refresh covers it (`superseded`).
 const TASTE_CHECKS_MS = [8_000, 20_000];
 const TASTE_DELAY_MS = 45_000;
 // Removing a memory only has to leave the search index, which is quicker.
@@ -121,6 +123,7 @@ export const tasteWhenReady = internalAction({
     forgotten: v.optional(v.array(v.string())),
   },
   handler: async (ctx, { memoryId, addedAt, check, ...refresh }) => {
+    if (await superseded(ctx, refresh)) return;
     // A failed status read is not a failed reaction: just keep waiting.
     const ready = await reactionIndexed(refresh.visitorId, memoryId).catch(() => false);
     if (ready) {
@@ -145,6 +148,30 @@ export const tasteWhenReady = internalAction({
     }
   },
 });
+
+/**
+ * Whether a newer reaction from this visitor is already on its way, so this
+ * one's refresh can be left to it. Nudges that rest on a reaction the visitor
+ * took back are still cleared now: that needs no Supermemory call.
+ */
+async function superseded(
+  ctx: ActionCtx,
+  refresh: { visitorId: string; actionId?: Id<"userActions">; forgotten?: string[] },
+) {
+  const { visitorId, actionId, forgotten } = refresh;
+  if (!actionId) return false;
+  const decision = await ctx.runMutation(internal.taste.claimRefresh, { visitorId, actionId });
+  if (decision !== "skip") return false;
+  if (forgotten?.length) {
+    await ctx.runMutation(internal.hackathons.setTaste, {
+      visitorId,
+      updates: [],
+      forgotten,
+      actionId,
+    });
+  }
+  return true;
+}
 
 /**
  * Remove memories from Supermemory and mark their actions as forgotten.
@@ -192,6 +219,7 @@ export const refreshTaste = internalAction({
   },
   handler: async (ctx, { visitorId, forgotten, actionId }) => {
     if (!supermemoryConfigured()) return;
+    if (await superseded(ctx, { visitorId, forgotten, actionId })) return;
     const candidates = await ctx.runQuery(internal.hackathons.tasteCandidates, {
       visitorId,
       limit: TASTE_CANDIDATES,

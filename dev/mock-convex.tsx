@@ -7,13 +7,16 @@
 // backend (including re-ranking when a preference changes). A reaction is
 // "learned" a few seconds later, the way Supermemory's answer arrives late:
 // listings that share a theme with it get a taste nudge, and an undo takes
-// the nudge away again. Reload to reset.
+// the nudge away again. Like the backend, a burst of reactions ends in one
+// refresh that covers all of them. Reload to reset.
 //
 // Query-string switches for previewing states:
 //   ?live=1          a new hackathon "arrives" 4 seconds after load
 //   ?scan=1          a scheduled scan starts on its own shortly after load
-//   ?visitor=new     a first-time visitor: no saved preferences, so the page
-//                    suggests a country from the browser's time zone
+//   ?visitor=new     a first-time visitor: no saved preferences (so the page
+//                    suggests a country from the browser's time zone) and no
+//                    reactions or learned taste (so the page offers the
+//                    "pick 3 you'd enter" prompt)
 //   ?state=loading   queries never resolve (loading skeletons)
 //   ?state=empty     the radar has found nothing yet
 //   ?state=old       the backend is a version behind (as a preview build's
@@ -33,6 +36,7 @@ import { decideManualScan, scanMessage } from "../convex/lib/scan";
 import { scoreHackathon } from "../convex/lib/scoring";
 import {
   citesForgotten,
+  claimRefresh,
   tasteChanges,
   type ReactionKind,
   type TasteChange,
@@ -84,11 +88,14 @@ const store = {
   learning: {
     seq: 0,
     pending: null as {
+      actionId: string;
       hackathonId: string;
       name: string;
       kind: ReactionKind;
       since: number;
     } | null,
+    /** Reactions noted but not yet reflected in the nudges, oldest first. */
+    unlearned: [] as { id: string; kind: ReactionKind; reason?: string }[],
     refreshedAt: null as number | null,
     changes: [] as TasteChange[],
     learned: [...(responses["memory:learned"] as { lines: string[] }).lines],
@@ -101,6 +108,16 @@ const store = {
   arrived: false,
   listeners: new Set<() => void>(),
 };
+// A first-time visitor has reacted to nothing and has no learned taste.
+if (
+  typeof window !== "undefined" &&
+  new URLSearchParams(location.search).get("visitor") === "new"
+) {
+  store.status.clear();
+  store.taste.clear();
+  store.learning.learned = [];
+  store.learning.learnedAt = null;
+}
 const bump = () => {
   store.version++;
   store.listeners.forEach((l) => l());
@@ -204,12 +221,18 @@ const FORGET_MS = 3000;
  * the top unreacted listings that share a theme with it get a nudge (up for
  * a like or entry, down for a dismissal). An undo removes the nudges that
  * cite the hackathon. Records what moved, like `hackathons.setTaste`.
+ *
+ * As on the backend, a refresh that comes due while a newer reaction is on
+ * its way is skipped (the same `claimRefresh` rule), so three quick likes
+ * end in one refresh that learns from all three.
  */
 function learnLater(id: string, kind: ReactionKind, reason?: string) {
   const source = [arrival, ...hackathons].find((h) => h._id === id);
   if (!source) return;
-  const seq = ++store.learning.seq;
+  const actionId = String(++store.learning.seq);
+  store.learning.unlearned.push({ id, kind, reason });
   store.learning.pending = {
+    actionId,
     hackathonId: id,
     name: source.name,
     kind,
@@ -217,56 +240,13 @@ function learnLater(id: string, kind: ReactionKind, reason?: string) {
   };
   setTimeout(
     () => {
+      const claim = claimRefresh(store.learning.pending, actionId, Date.now());
+      if (claim.decision === "skip") return;
       const before = [...store.taste].map(([hid, t]) => ({
         id: hid,
         boost: t.boost,
       }));
-      // The latest reaction replaces whatever was learned from this one before.
-      for (const [hid, t] of store.taste)
-        if (citesForgotten(t.reason, [source.name])) store.taste.delete(hid);
-      const about = `hackathons like ${source.name}`;
-      store.learning.learned = store.learning.learned.filter(
-        (l) => !l.endsWith(about),
-      );
-      if (kind !== "clear") {
-        const sign = kind === "dismiss" ? -1 : 1;
-        const verb =
-          kind === "dismiss"
-            ? "dismissed"
-            : kind === "entered"
-              ? "entered"
-              : "liked";
-        const candidates = ranked(store.arrived)
-          .filter((h) => !h.myStatus && h._id !== id)
-          .slice(0, 12);
-        for (const h of candidates) {
-          const shared = h.themes.filter((t) => source.themes.includes(t));
-          const locked =
-            Boolean(h.requiredPlatform) && Boolean(source.requiredPlatform);
-          const similarity = shared.length + Number(locked);
-          if (similarity === 0) continue;
-          const boost = Math.max(
-            -20,
-            Math.min(
-              20,
-              (store.taste.get(h._id)?.boost ?? 0) +
-                sign * (4 + 4 * similarity),
-            ),
-          );
-          if (boost === 0) store.taste.delete(h._id);
-          else
-            store.taste.set(h._id, {
-              boost,
-              reason: `Similar to one you ${verb}: ${source.name}`,
-            });
-        }
-        store.learning.learned = [
-          kind === "dismiss"
-            ? `${reason ? `Passes ("${reason}")` : "Passes"} on ${about}`
-            : `${kind === "entered" ? "Enters" : "Likes"} ${about}`,
-          ...store.learning.learned,
-        ].slice(0, 8);
-      }
+      for (const reaction of store.learning.unlearned.splice(0)) learn(reaction);
       const after = [...store.taste].map(([hid, t]) => ({
         id: hid,
         boost: t.boost,
@@ -274,11 +254,65 @@ function learnLater(id: string, kind: ReactionKind, reason?: string) {
       store.learning.changes = tasteChanges(before, after);
       store.learning.refreshedAt = Date.now();
       store.learning.learnedAt = Date.now();
-      if (store.learning.seq === seq) store.learning.pending = null;
+      store.learning.pending = null;
       bump();
     },
     kind === "clear" ? FORGET_MS : LEARN_MS,
   );
+}
+
+/** Apply one reaction to the sample nudges and the learned summary. */
+function learn({
+  id,
+  kind,
+  reason,
+}: {
+  id: string;
+  kind: ReactionKind;
+  reason?: string;
+}) {
+  const source = [arrival, ...hackathons].find((h) => h._id === id);
+  if (!source) return;
+  // The latest reaction replaces whatever was learned from this one before.
+  for (const [hid, t] of store.taste)
+    if (citesForgotten(t.reason, [source.name])) store.taste.delete(hid);
+  const about = `hackathons like ${source.name}`;
+  store.learning.learned = store.learning.learned.filter(
+    (l) => !l.endsWith(about),
+  );
+  if (kind === "clear") return;
+  const sign = kind === "dismiss" ? -1 : 1;
+  const verb =
+    kind === "dismiss" ? "dismissed" : kind === "entered" ? "entered" : "liked";
+  const candidates = ranked(store.arrived)
+    .filter((h) => !h.myStatus && h._id !== id)
+    .slice(0, 12);
+  for (const h of candidates) {
+    const shared = h.themes.filter((t) => source.themes.includes(t));
+    const locked =
+      Boolean(h.requiredPlatform) && Boolean(source.requiredPlatform);
+    const similarity = shared.length + Number(locked);
+    if (similarity === 0) continue;
+    const boost = Math.max(
+      -20,
+      Math.min(
+        20,
+        (store.taste.get(h._id)?.boost ?? 0) + sign * (4 + 4 * similarity),
+      ),
+    );
+    if (boost === 0) store.taste.delete(h._id);
+    else
+      store.taste.set(h._id, {
+        boost,
+        reason: `Similar to one you ${verb}: ${source.name}`,
+      });
+  }
+  store.learning.learned = [
+    kind === "dismiss"
+      ? `${reason ? `Passes ("${reason}")` : "Passes"} on ${about}`
+      : `${kind === "entered" ? "Enters" : "Likes"} ${about}`,
+    ...store.learning.learned,
+  ].slice(0, 8);
 }
 
 /** The mock's `taste:status`. */
@@ -288,7 +322,12 @@ function tasteStatus() {
   const count = (s: Status) => reactions.filter(([, v]) => v === s).length;
   return {
     ready: true,
-    pending: store.learning.pending,
+    pending: store.learning.pending && {
+      hackathonId: store.learning.pending.hackathonId,
+      name: store.learning.pending.name,
+      kind: store.learning.pending.kind,
+      since: store.learning.pending.since,
+    },
     refreshedAt: store.learning.refreshedAt,
     changes: store.learning.changes,
     failedAt: null,

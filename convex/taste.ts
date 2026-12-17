@@ -5,12 +5,22 @@
 // learned" panel all update on their own, with no polling.
 
 import { v } from "convex/values";
+import { internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import { internalMutation, query, type MutationCtx, type QueryCtx } from "./_generated/server";
-import type { ReactionKind, TasteChange } from "./lib/taste";
+import {
+  claimRefresh as decideRefresh,
+  settlePending,
+  supersedePending,
+  type ReactionKind,
+  type TasteChange,
+} from "./lib/taste";
 import { checkVisitorId, visitorIdArg } from "./lib/visitor";
 
 const RECENT_REACTIONS = 4;
+// A refresh owed to reactions that were skipped in favour of one that then
+// ended without a refresh. Short wait, so Supermemory has indexed them.
+const OWED_REFRESH_DELAY_MS = 10_000;
 
 /** Whether reactions are being sent to Supermemory at all. */
 const supermemoryReady = () => Boolean(process.env.SUPERMEMORY_API_KEY);
@@ -80,8 +90,28 @@ export async function notePending(
 ) {
   // Without Supermemory nothing will be learned, so don't say it is.
   if (!supermemoryReady()) return;
-  await patchRow(ctx, visitorId, { pending: { ...pending, since: Date.now() }, failedAt: undefined });
+  const row = await rowFor(ctx, visitorId);
+  const next = supersedePending(row?.pending, { ...pending, since: Date.now() });
+  await patchRow(ctx, visitorId, { pending: next, failedAt: undefined });
 }
+
+/**
+ * A taste refresh has come due for one reaction: run it, or skip it because
+ * a newer reaction from the same visitor is already on its way and its
+ * refresh will cover this one too (see `claimRefresh` in lib/taste.ts).
+ * Called by the actions in memory.ts before they spend Supermemory calls.
+ */
+export const claimRefresh = internalMutation({
+  args: { visitorId: v.string(), actionId: v.optional(v.id("userActions")) },
+  handler: async (ctx, { visitorId, actionId }): Promise<"run" | "skip"> => {
+    const row = await rowFor(ctx, visitorId);
+    const claim = decideRefresh(row?.pending, actionId, Date.now());
+    if (claim.decision === "skip" && row && !row.pending?.covers) {
+      await ctx.db.patch(row._id, { pending: claim.pending });
+    }
+    return claim.decision;
+  },
+});
 
 /** Called by `hackathons.setTaste`: a refresh landed, and this is what it changed. */
 export async function recordRefresh(
@@ -110,8 +140,17 @@ export const settle = internalMutation({
   args: { visitorId: v.string(), actionId: v.id("userActions"), failed: v.optional(v.boolean()) },
   handler: async (ctx, { visitorId, actionId, failed }) => {
     const row = await rowFor(ctx, visitorId);
-    if (!row || row.pending?.actionId !== actionId) return;
+    const { clear, refreshOwed } = settlePending(row?.pending, actionId);
+    if (!row || !clear) return;
     await ctx.db.patch(row._id, { pending: undefined, ...(failed ? { failedAt: Date.now() } : {}) });
+    // Older reactions gave up their refresh for this one, which will not
+    // have one: run it for them.
+    if (refreshOwed) {
+      await ctx.scheduler.runAfter(OWED_REFRESH_DELAY_MS, internal.memory.refreshTaste, {
+        visitorId,
+        actionId,
+      });
+    }
   },
 });
 
