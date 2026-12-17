@@ -19,7 +19,7 @@ Built for [Build Break](https://buildbreak.sh) by a self-taught developer.
 
 ## The 30-second tour
 
-0. **Read the radar.** Every open match is a blip: the closer to the center, the better the fit; clockwise means more time before the deadline. Blips flare as the beam passes, new ones ripple, and clicking one jumps to its card.
+0. **Read the radar.** Every open match is a blip: the closer to the center, the better the fit; clockwise means more time before the deadline. It behaves like a real scope: a blip is painted as the beam crosses it and fades until the next pass, a new arrival appears when the beam first finds it, and clicking one jumps to its card.
 
 1. **Open the site.** Listings from Devpost, MLH, Luma, Devfolio, DoraHacks and lablab.ai have already been scraped by [Firecrawl](https://firecrawl.dev), cleaned into one record, deduped across sites, and ranked for fit.
 2. **Read the verdict** on any card ("Great fit: online, $25k in prizes, open to your country. But must build on X."), then tap **Why this score**. Every point is explained: online (+25), open to your country (+15), locked to a sponsor's platform (−35), $25k in prizes (+24), 18 days to build (+10).
