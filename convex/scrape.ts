@@ -125,7 +125,7 @@ async function enrich(
     return;
   }
   try {
-    const { json } = await scrapeJson(pick.url, {
+    const { json, markdown, sourceUrl } = await scrapeJson(pick.url, {
       schema: DETAIL_SCHEMA as unknown as Record<string, unknown>,
       prompt: DETAIL_PROMPT,
     });
@@ -134,7 +134,7 @@ async function enrich(
     });
     await ctx.runMutation(internal.hackathons.applyEnrichment, {
       id: pick.id,
-      fields: parseDetail(json),
+      fields: parseDetail(json, markdown, sourceUrl),
     });
     await ctx.runMutation(internal.scrapeState.finishRun, {
       id: runId,

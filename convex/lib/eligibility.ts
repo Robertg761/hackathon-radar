@@ -2,21 +2,29 @@
 // allowed / excluded region lists and the free-text eligibility notes that
 // the scraper stores on each listing. Pure, so it is easy to unit test.
 //
-// Canada was the app's only country at first, and its answer is still stored
-// on every listing (`canadaEligible`). Canada's rules below are frozen to
-// exactly what that field has always meant, so nothing changes for a visitor
-// in Canada. Every other country uses the fuller rule set.
+// Canada retains its cached answer for older listings unless the available
+// rules reveal an explicit country or Quebec restriction.
 
 import { ANYWHERE, COUNTRIES, type CountryName } from "./countries";
+import type { EligibilityEvidence } from "./eligibilityEvidence";
 import type { TriState } from "./normalize";
 
-export type EligibilityInput = {
+type CanadaRuleFields = {
   regionsAllowed?: string[];
   regionsExcluded?: string[];
+  rules?: string;
   notes?: string;
+};
+
+export type EligibilityInput = {
   /** Used to place in-person events; ignored for Canada. */
   format?: string;
   location?: string;
+} & CanadaRuleFields;
+
+export type StoredEligibilityFields = Pick<CanadaRuleFields, "regionsAllowed" | "regionsExcluded"> & {
+  eligibilityNotes?: string;
+  eligibilityEvidence?: EligibilityEvidence;
 };
 
 const WORLDWIDE =
@@ -53,23 +61,103 @@ type Rules = {
   selfCode?: RegExp;
   /** Codes accepted as a whole list entry, e.g. ["US"] or ["UK", "GB"]. */
   codes: string[];
-  /** Parts of the country: excluding one excludes people who live there. */
-  parts?: RegExp;
   /** Wider regions that include the country. */
   regions?: RegExp;
-  /** Canada only: keep to the original rules (see the top of this file). */
+  /** Canada only: keep to the original scorer outside explicit restrictions. */
   frozen?: { elsewhereOnly: RegExp };
 };
 
 const CANADA = /\b(canada|canadian|ca residents?)\b/i;
+const QUEBEC = /\bquebec\b/i;
+const US_ONLY = /(us|united states|u\.s\.) (residents|citizens) only/i;
+const NORTH_AMERICA_CANADA = /north america/i;
+const QUEBEC_CAVEAT = "Province restriction: Quebec excluded";
+const EXCEPTION = /\b(?:except(?: for)?|excluding|other than|but not|not including)\b/i;
+const DENIAL = /\b(?:not open to|not available to|not eligible in|ineligible in|excluded (?:places|regions|countries|jurisdictions))\b/i;
+const NEGATIVE_SCOPE = /\b(?:not open|not eligible|ineligible|prohibited|excluded)\b/i;
+
+// When Quebec is qualified as a province of Canada, the country name is not
+// a separate entry. Keep a separately listed Canada exclusion as a hard no.
+function geographyText(text: string) {
+  return text
+    .normalize("NFD")
+    .replace(/\p{M}/gu, "")
+    .replace(/\bCA-QC\b/gi, "Quebec")
+    .replace(/\bquebec\s*\(\s*(?:canada|ca)\s*\)/gi, "Quebec");
+}
+
+function excludedIn(text: string, place: RegExp) {
+  const prose = geographyText(text)
+    // Don't split e.g. a U.S. Treasury reference inside a jurisdiction list.
+    .replace(/\b(?:[a-z]\.){2,}/gi, (abbreviation) => abbreviation.replace(/\./g, ""));
+  return prose.split(/\n+|;|[.!?]\s+/).some((clause) => {
+    const denies = DENIAL.exec(clause);
+    const exception = EXCEPTION.exec(clause);
+    // An exception to an exclusion is not another exclusion. Likewise,
+    // "not open to residents outside Canada" doesn't exclude Canada.
+    const scope = denies ?? exception;
+    if (scope) {
+      const before = clause.slice(0, scope.index);
+      const after = clause.slice(scope.index + scope[0].length);
+      const ambiguous = /\b(?:outside|non-[a-z]+)\b/i.test(after) ||
+        (denies ? EXCEPTION.test(after) : NEGATIVE_SCOPE.test(before));
+      if (!ambiguous && place.test(after)) return true;
+    }
+    if (new RegExp(`${place.source}\\s*(?:residents?\\s+)?(?:(?:is|are)\\s+)?(?:excluded|ineligible|not eligible|not permitted)\\b`, "i").test(clause)) return true;
+    // Devpost's official wording often names jurisdictions inside a clause
+    // about local law rather than spelling out "excluding Quebec".
+    const jurisdictions = /\bwhere\b[^()]*\bprohibits?\b[^()]*\(including\b([^)]*)\)/i.exec(clause)?.[1];
+    return jurisdictions !== undefined && place.test(jurisdictions);
+  });
+}
+
+function canadaGeography(input: CanadaRuleFields): { eligible: "no" | "unknown"; caveat?: string } | undefined {
+  const excluded = (input.regionsExcluded ?? []).map((entry) =>
+    geographyText(entry)
+      .replace(/^\s*(?:(?:province of|residents? of)\s+)?quebec\s*,\s*canada\s*$/i, "Quebec")
+      .replace(/^\s*qc\s*$/i, "Quebec"),
+  );
+  const allowed = input.regionsAllowed ?? [];
+  const prose = [...allowed, input.notes ?? "", input.rules ?? ""];
+  if (excluded.some((entry) => CANADA.test(entry)) || prose.some((entry) => excludedIn(entry, CANADA))) {
+    return { eligible: "no" };
+  }
+  if (!excluded.some((entry) => QUEBEC.test(entry)) && !prose.some((entry) => excludedIn(entry, QUEBEC))) {
+    return undefined;
+  }
+  const allowedText = allowed.join(" | ");
+  if (
+    (allowedText && ![CANADA, WORLDWIDE, NORTH_AMERICA_CANADA].some((scope) => scope.test(allowedText))) ||
+    [input.notes, input.rules].some((entry) =>
+      (entry ?? "").split(/\n+|;|[!?]/).some((clause) => US_ONLY.test(clause) && !CANADA.test(clause)),
+    )
+  ) {
+    return { eligible: "no" };
+  }
+  // The visitor chose a country, not a province. This neither disqualifies
+  // all Canadian residents nor verifies this visitor's eligibility.
+  return { eligible: "unknown", caveat: QUEBEC_CAVEAT };
+}
+
+function storedCanadaRules(h: StoredEligibilityFields): CanadaRuleFields {
+  return {
+    regionsAllowed: h.regionsAllowed,
+    regionsExcluded: h.regionsExcluded,
+    notes: h.eligibilityNotes,
+    rules: h.eligibilityEvidence?.text,
+  };
+}
+
+export function canadaEligibilityCaveat(h: StoredEligibilityFields): string | undefined {
+  return canadaGeography(storedCanadaRules(h))?.caveat;
+}
 
 const RULES: Record<CountryName, Rules> = {
   Canada: {
     self: CANADA,
     codes: [],
-    parts: /quebec/i,
-    regions: /north america/i,
-    frozen: { elsewhereOnly: /(us|united states|u\.s\.) (residents|citizens) only/i },
+    regions: NORTH_AMERICA_CANADA,
+    frozen: { elsewhereOnly: US_ONLY },
   },
   "United States": {
     self: word(`united states(?: of america)?|u\\.s\\.a?\\.?|usa|american ${people}`),
@@ -236,12 +324,16 @@ function worldwideOnly(input: EligibilityInput): TriState {
 export function eligibilityFor(country: string, input: EligibilityInput): TriState {
   const rules = rulesFor(country);
   if (country === ANYWHERE || !rules) return worldwideOnly(input);
+  if (country === "Canada") {
+    const geography = canadaGeography(input);
+    if (geography) return geography.eligible;
+  }
   const full = !rules.frozen;
   const read = full ? tidy : (text: string) => text;
 
   const excludedList = input.regionsExcluded ?? [];
   const excluded = read(excludedList.join(" | "));
-  if (names(rules, excluded) || rules.parts?.test(excluded)) return "no";
+  if (full && names(rules, excluded)) return "no";
   if (full && (hasCode(rules, excludedList) || rules.regions?.test(excluded))) return "no";
 
   const allowedList = full && allowedByVenueOnly(input) ? [] : (input.regionsAllowed ?? []);
@@ -277,21 +369,18 @@ export function eligibilityFor(country: string, input: EligibilityInput): TriSta
 
 /**
  * Eligibility of a stored listing for one visitor's country, at read time.
- * Canada's answer is the one stored when the listing was scraped (the same
- * function, cached), so a visitor in Canada ranks exactly as before.
+ * Recheck explicit Canada and Quebec rules to correct stale cached answers
+ * without having to re-scrape those listings first.
  */
 export function eligibilityForVisitor(
-  h: {
+  h: StoredEligibilityFields & {
     canadaEligible: TriState;
-    regionsAllowed?: string[];
-    regionsExcluded?: string[];
-    eligibilityNotes?: string;
     format?: string;
     location?: string;
   },
   country: string,
 ): TriState {
-  if (country === "Canada") return h.canadaEligible;
+  if (country === "Canada") return canadaGeography(storedCanadaRules(h))?.eligible ?? h.canadaEligible;
   return eligibilityFor(country, {
     regionsAllowed: h.regionsAllowed,
     regionsExcluded: h.regionsExcluded,

@@ -13,7 +13,7 @@ import {
 import { eligibilityForVisitor } from "../convex/lib/eligibility";
 import { fitSummary } from "../convex/lib/fit";
 import { DEFAULT_PREFERENCES, scoreHackathon, type Scorable } from "../convex/lib/scoring";
-import { cardTags, eligibleFor } from "../lib/cards";
+import { cardEligibility, eligibleFor } from "../lib/cards";
 import { applyFilters, NO_FILTERS } from "../lib/filters";
 
 const NOW = Date.UTC(2026, 11, 15);
@@ -133,15 +133,14 @@ describe("what the page shows for the visitor's country", () => {
     expect(eligibleFor({ canadaEligible: "no", eligible: "unknown" })).toBe("unknown");
   });
 
-  it("names the visitor's country on the card tag", () => {
-    const labels = (eligible: string, country: string) =>
-      cardTags({ ...card, eligible }, 3, country).map((t) => t.label);
-    expect(labels("yes", "United States")).toEqual(["Online", "Open to the US"]);
-    expect(labels("no", "Brazil")).toEqual(["Online", "Not open to Brazil"]);
-    expect(labels("unknown", "India")).toEqual(["Online"]);
-    expect(labels("yes", ANYWHERE)).toEqual(["Online", "Open worldwide"]);
-    // No country passed and no per-visitor answer: exactly the old Canada tag.
-    expect(cardTags(card).map((t) => t.label)).toEqual(["Online", "Open to Canada"]);
+  it("names the visitor's country in the estimate and shows unknown explicitly", () => {
+    const label = (eligible: string | undefined, country: string) =>
+      cardEligibility({ ...card, eligible, url: "https://organizer.example" }, country).label;
+    expect(label("yes", "United States")).toBe("Open to the US");
+    expect(label("no", "Brazil")).toBe("Not open to Brazil");
+    expect(label("unknown", "India")).toBe("Eligibility not confirmed");
+    expect(label("yes", ANYWHERE)).toBe("Open worldwide");
+    expect(label(undefined, "Canada")).toBe("Open to Canada");
   });
 
   it("filters on the visitor's eligibility, not Canada's", () => {
@@ -210,12 +209,11 @@ describe("scoring for the visitor's country", () => {
     expect(deFit.cons[0]).toBe("not open to Germany");
   });
 
-  it("gives a visitor in Canada exactly the score and reasons they had before", () => {
+  it("gives a visitor in Canada the cached score and reasons for unrelated rules", () => {
     const listings = [
       { regionsAllowed: ["Worldwide"] },
       { regionsAllowed: ["United States"] },
       { regionsAllowed: ["North America"] },
-      { regionsAllowed: ["Worldwide"], regionsExcluded: ["Quebec"] },
       { regionsExcluded: ["Brazil"], eligibilityNotes: "Open to all except where prohibited" },
       { eligibilityNotes: "US residents only" },
       { format: "in_person" as const, location: "Toronto, Ontario, CA", regionsAllowed: ["Canada"] },
@@ -226,7 +224,7 @@ describe("scoring for the visitor's country", () => {
       for (const canadaEligible of ["yes", "no", "unknown"] as const) {
         const h = { ...listing, ...extra, canadaEligible };
         // Before: scored straight from the stored field.
-        const before = scoreHackathon(h, DEFAULT_PREFERENCES, NOW);
+        const before = scoreHackathon({ ...h, eligible: canadaEligible }, DEFAULT_PREFERENCES, NOW);
         // Now: the ranking computes eligibility for the visitor first.
         const eligible = eligibilityForVisitor(h, "Canada");
         const after = scoreHackathon({ ...h, eligible }, prefs("Canada"), NOW);
@@ -234,5 +232,29 @@ describe("scoring for the visitor's country", () => {
         expect(after).toEqual(before);
       }
     }
+  });
+
+  it("does not score or display a Quebec exclusion as a Canadian disqualification or guarantee", () => {
+    const h = {
+      ...listing,
+      name: "Province-restricted listing",
+      url: "https://organizer.example/",
+      themes: [],
+      canadaEligible: "no" as const,
+      regionsAllowed: ["Worldwide"],
+      regionsExcluded: ["Quebec", "Brazil"],
+    };
+    const ranked = { ...h, eligible: eligibilityForVisitor(h, "Canada") };
+    const card = cardEligibility(ranked, "Canada");
+    expect(card.label).toBe("Province restriction: Quebec excluded");
+    expect(card.tone).toBe("neutral");
+    expect(card.link).toBe(h.url);
+    expect(label(h, "Canada")).toContain(card.label);
+    expect(score(ranked, "Canada")).toEqual(score(h, "Canada"));
+    expect(score(ranked, "Canada").score).toBe(score({ ...h, eligible: "no" }, "Canada").score + 95);
+    expect(applyFilters([ranked], NO_FILTERS, NOW)).toHaveLength(1);
+    expect(applyFilters([ranked], { ...NO_FILTERS, eligibleOnly: true }, NOW)).toHaveLength(0);
+    expect(cardEligibility({ ...h, eligible: eligibilityForVisitor(h, "Brazil") }, "Brazil").label).toBe("Not open to Brazil");
+    expect(cardEligibility({ ...h, eligible: eligibilityForVisitor(h, "United States") }, "United States").label).toBe("Open to the US");
   });
 });

@@ -1,5 +1,5 @@
 import { v } from "convex/values";
-import { format, triState } from "../schema";
+import { eligibilityEvidence, format, triState } from "../schema";
 
 /** Validator for sources/types.ts RawListing (all optional for enrichment patches). */
 export const rawListingFields = {
@@ -32,4 +32,5 @@ export const rawListingPatch = v.object({
   name: v.optional(v.string()),
   url: v.optional(v.string()),
   format: v.optional(format),
+  eligibilityEvidence: v.optional(eligibilityEvidence),
 });
