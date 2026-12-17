@@ -8,6 +8,7 @@ import { scanNotice } from "@/convex/lib/scan";
 import { signed } from "@/convex/lib/taste";
 import { SORTS, sortRows, type SortId } from "@/lib/cards";
 import { scanFeed } from "@/lib/scanFeed";
+import { FlipGrid } from "./components/FlipGrid";
 import { HackathonCard } from "./components/HackathonCard";
 import {
   CalendarFeed,
@@ -30,6 +31,7 @@ import { Intro, useIntro } from "./components/Intro";
 import { Picker, usePicker } from "./components/Picker";
 import { RadarScope, ScopeLegend } from "./components/RadarScope";
 import { ScanTicker } from "./components/ScanTicker";
+import { useScoreDeltas } from "./components/scoreDeltas";
 import { TasteStrip, moved, useTaste } from "./components/Taste";
 import { BellIcon, SlidersIcon } from "./components/icons";
 import { useGreatFitNotifications } from "./components/notify";
@@ -255,6 +257,12 @@ function Radar() {
       ),
     [tastePhaseNow],
   );
+  // A preference change says on each card how far it moved that score.
+  const prefs = useQuery(
+    api.preferences.get,
+    visitorId ? { visitorId } : "skip",
+  );
+  const scoreDeltas = useScoreDeltas(matches, other, prefs, taste);
   const seenRefresh = useRef<number | null | undefined>(undefined);
   const tasteStatus = taste.status;
   useEffect(() => {
@@ -599,12 +607,19 @@ function Radar() {
             )
           ) : (
             <>
-              <div className={GRID}>
+              {/* Cards glide to their new rank when the order changes. A
+                  different tab is a different list, so it starts afresh. */}
+              <FlipGrid
+                key={view}
+                order={visible.map((h) => h._id).join(" ")}
+                className={GRID}
+              >
                 {visible.map((h, i) => (
                   <div
                     key={h._id}
                     id={`card-${h._id}`}
-                    className="scroll-mt-16 rounded-md"
+                    data-flip={h._id}
+                    className="scroll-mt-16 rounded-md cols2:has-[[data-why]]:z-20"
                   >
                     <HackathonCard
                       h={h}
@@ -618,11 +633,12 @@ function Radar() {
                           : undefined
                       }
                       tasteDelta={tasteDeltas.get(h._id)}
+                      scoreDelta={scoreDeltas.get(h._id)}
                       country={country ?? ANYWHERE}
                     />
                   </div>
                 ))}
-              </div>
+              </FlipGrid>
               {more > 0 && (
                 <div className="mt-5 flex flex-wrap items-center justify-center gap-x-4 gap-y-2">
                   <button

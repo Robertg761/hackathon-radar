@@ -1,6 +1,12 @@
 "use client";
 
-import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
+import {
+  useCallback,
+  useEffect,
+  useState,
+  useSyncExternalStore,
+  type AnimationEvent,
+} from "react";
 
 /** Current time, re-rendered every `ms` so countdowns tick. */
 export function useNow(ms = 1000) {
@@ -97,4 +103,22 @@ export function useStoredFlag(key: string) {
     flagListeners.forEach((l) => l());
   }, [key]);
   return [value, set] as const;
+}
+
+/**
+ * A CSS entrance animation that plays once. The browser replays a CSS
+ * animation whenever its element is moved in the DOM, which is what a
+ * reorder of the card list does; so the class is dropped as soon as the
+ * animation has ended. Spread the result onto the element.
+ */
+export function useEntrance(className: string) {
+  const [done, setDone] = useState(false);
+  return {
+    entering: !done,
+    className: done ? "" : className,
+    onAnimationEnd: (e: AnimationEvent) => {
+      // Animations of things inside the element bubble up here too.
+      if (e.target === e.currentTarget) setDone(true);
+    },
+  };
 }

@@ -6,9 +6,13 @@ import { api } from "@/convex/_generated/api";
 import type { Doc } from "@/convex/_generated/dataModel";
 import { fitLevel, fitSummary } from "@/convex/lib/fit";
 import { buildIcs } from "@/convex/lib/ics";
-import { tasteDeltaLabel, type ReactionKind } from "@/convex/lib/taste";
+import {
+  signed,
+  tasteDeltaLabel,
+  type ReactionKind,
+} from "@/convex/lib/taste";
 import { cardTags, siteLabel, type TagTone } from "@/lib/cards";
-import { countdown, shortDate } from "./hooks";
+import { countdown, shortDate, useEntrance } from "./hooks";
 import {
   ArrowOutIcon,
   CalendarIcon,
@@ -65,6 +69,7 @@ export function HackathonCard({
   index,
   learning,
   tasteDelta,
+  scoreDelta,
   country,
 }: {
   h: Doc<"hackathons"> & { eligible?: string };
@@ -75,6 +80,8 @@ export function HackathonCard({
   learning?: ReactionKind;
   /** Points the latest taste update moved this card's score by. */
   tasteDelta?: number;
+  /** Points the visitor's latest preference change moved this card's score by. */
+  scoreDelta?: number;
   /** The visitor's country, for the eligibility tag. */
   country: string;
 }) {
@@ -90,6 +97,7 @@ export function HackathonCard({
   const dismissButton = useRef<HTMLButtonElement>(null);
   const card = useRef<HTMLElement>(null);
   const cd = countdown(h.deadlineAt, now);
+  const entrance = useEntrance("card-in");
 
   // In a single column the score breakdown opens inside the card. In two
   // columns that would stretch the card beside it, so there it hangs below
@@ -175,7 +183,9 @@ export function HackathonCard({
     <article
       ref={card}
       aria-label={`${h.name}. ${fit.label}, score ${h.score}.`}
-      className={`card-in brackets brackets-r group @container relative flex h-full flex-col rounded-md border transition-colors ${
+      data-why={showWhy ? "" : undefined}
+      onAnimationEnd={entrance.onAnimationEnd}
+      className={`${entrance.className} brackets brackets-r group @container relative flex h-full flex-col rounded-md border transition-colors ${
         isNew ? "border-signal/45" : "border-line hover:border-edge"
       } ${dismissing ? "min-h-[21rem]" : ""} ${
         showWhy
@@ -183,7 +193,9 @@ export function HackathonCard({
           : "bg-panel/85 hover:bg-panel"
       }`}
       style={{
-        animationDelay: `${Math.min(index, 12) * 35}ms`,
+        animationDelay: entrance.entering
+          ? `${Math.min(index, 12) * 35}ms`
+          : undefined,
         ["--bracket" as string]: color,
       }}
     >
@@ -268,6 +280,7 @@ export function HackathonCard({
           </div>
           <ScoreRing
             score={h.score}
+            delta={scoreDelta}
             label={fit.label}
             open={showWhy}
             controls={whyId}
@@ -632,10 +645,12 @@ function ScoreBreakdown({
   color: string;
 }) {
   const max = Math.max(1, ...reasons.map((r) => Math.abs(r.points)));
+  const entrance = useEntrance("reveal");
   return (
     <div
       id={id}
-      className="reveal relative overflow-hidden rounded-b-md border-inherit bg-panel px-4 pb-4 pl-5 text-xs sm:px-5 sm:pl-6 cols2:absolute cols2:-inset-x-px cols2:top-full cols2:border cols2:border-t-0 cols2:pt-1 cols2:shadow-[0_28px_50px_-10px_rgba(0,0,0,0.9)]"
+      onAnimationEnd={entrance.onAnimationEnd}
+      className={`${entrance.className} relative overflow-hidden rounded-b-md border-inherit bg-panel px-4 pb-4 pl-5 text-xs sm:px-5 sm:pl-6 cols2:absolute cols2:-inset-x-px cols2:top-full cols2:border cols2:border-t-0 cols2:pt-1 cols2:shadow-[0_28px_50px_-10px_rgba(0,0,0,0.9)]`}
     >
       <span
         aria-hidden
@@ -741,17 +756,24 @@ function IconButton({
   onClick: () => void;
   ref?: React.Ref<HTMLButtonElement>;
 }) {
+  // The pop belongs to the press. As a standing class it would replay each
+  // time the card is moved in the DOM by a reorder.
+  const [pressed, setPressed] = useState(false);
   return (
     <button
       ref={ref}
       type="button"
-      onClick={onClick}
+      onClick={() => {
+        setPressed(true);
+        onClick();
+      }}
+      onAnimationEnd={() => setPressed(false)}
       data-tip={tip ?? label}
       aria-label={label}
       aria-pressed={active}
       className={`grid h-10 w-10 shrink-0 place-items-center rounded-md border transition active:translate-y-px ${
         active
-          ? `pop ${ICON_TONE[tone]}`
+          ? `${pressed ? "pop" : ""} ${ICON_TONE[tone]}`
           : `border-edge text-zinc-300 hover:bg-white/[0.04] ${ICON_HOVER[tone]}`
       }`}
     >
@@ -762,12 +784,15 @@ function IconButton({
 
 function ScoreRing({
   score,
+  delta,
   label,
   open,
   controls,
   onToggle,
 }: {
   score: number;
+  /** Points a preference change just moved the score by, shown briefly. */
+  delta?: number;
   label: string;
   open: boolean;
   controls: string;
@@ -783,7 +808,11 @@ function ScoreRing({
       onClick={onToggle}
       aria-expanded={open}
       aria-controls={controls}
-      aria-label={`${label}, score ${score}. ${open ? "Hide" : "Show"} why`}
+      aria-label={`${label}, score ${score}${
+        delta
+          ? `, ${delta > 0 ? "up" : "down"} ${Math.abs(delta)} after your preference change`
+          : ""
+      }. ${open ? "Hide" : "Show"} why`}
       data-tip={open ? "Hide the breakdown" : "Why this score?"}
       data-tip-side="end"
       className="group/ring -mt-0.5 flex shrink-0 flex-col items-center gap-0.5 rounded-md"
@@ -813,6 +842,21 @@ function ScoreRing({
         <span className="absolute inset-0 grid place-items-center font-mono text-sm font-bold text-zinc-50">
           {score}
         </span>
+        {/* Same chip as the violet taste note, in the colours of a plain
+            gain or loss: violet is kept for what Radar learned. */}
+        {delta ? (
+          <span
+            key={delta}
+            title="Change from your preference update"
+            className={`score-delta absolute -top-2 right-[62%] rounded-sm px-1.5 py-0.5 font-mono text-[11px] leading-[1.35] whitespace-nowrap ring-1 ${
+              delta > 0
+                ? "bg-[#0b241b] text-signal ring-signal/45"
+                : "bg-[#2a1016] text-coral ring-coral/45"
+            }`}
+          >
+            {signed(delta)}
+          </span>
+        ) : null}
       </span>
       <span className="hud flex items-center gap-0.5 tracking-[0.1em] text-mute transition-colors group-hover/ring:text-signal @[26rem]:hidden">
         Why
