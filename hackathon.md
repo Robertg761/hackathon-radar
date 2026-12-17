@@ -13,7 +13,7 @@
 - **Auth:** none
 - **AI models:** none
 - **Started:** 2026-12-15T04:09:52Z
-- **Last updated:** 2026-12-17T15:20:00Z
+- **Last updated:** 2026-12-17T16:20:00Z
 
 ## Partner evidence
 
@@ -158,3 +158,14 @@ of reactions now ends in one Supermemory taste refresh instead of one each (12
 searches, not 36, for three quick likes). Shared links get a preview image drawn at
 build time, and the site icon is the radar mark. 147 tests
 (`app/components/Picker.tsx`, `lib/picker.ts`, `app/components/FlipGrid.tsx`, `lib/scoreDeltas.ts`, `convex/lib/taste.ts`, `convex/taste.ts`, `convex/memory.ts`, `app/opengraph-image.tsx`, `app/layout.tsx`).
+
+### 2026-12-17 - a23d2da, c6bed95
+Added organizer wording and a source link to eligibility cards. Firecrawl proposes
+an excerpt; the Convex enrichment pipeline only saves it if the captured page
+contains the matching complete lines. Older listings can say when wording hasn’t
+been verified. Checked Cloud9 and Codegeist against their official rules and
+verified that the live Convex query returns both rules links and a Quebec caveat
+for Canada. The public status endpoint now uses visitor-neutral scoring.
+The dismiss-and-restore ranking rehearsal used the labeled local mock; it did
+not exercise live Supermemory. (`convex/sources/detail.ts`,
+`convex/lib/verifiedOrganizerRules.ts`, `app/components/HackathonCard.tsx`).
