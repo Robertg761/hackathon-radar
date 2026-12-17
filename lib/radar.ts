@@ -10,7 +10,7 @@ export const CRUISE_PERIOD = 6;
 export const FAST_PERIOD = 2.4;
 
 /** How dim a blip gets just before the beam comes round again. */
-export const GLOW_FLOOR = 0.2;
+export const GLOW_FLOOR = 0.3;
 /** Degrees of beam travel for the phosphor to fade to about a third. */
 const PERSISTENCE = 75;
 /** Degrees of beam travel for the bloom at the moment of the hit to settle. */
