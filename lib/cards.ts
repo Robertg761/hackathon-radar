@@ -2,6 +2,8 @@
 // can be sorted. Kept free of React so they are easy to test.
 
 import { notOpenToLabel, openToLabel } from "../convex/lib/countries";
+import { canadaEligibilityCaveat, type StoredEligibilityFields } from "../convex/lib/eligibility";
+import { eligibilitySourceUrl } from "../convex/lib/eligibilityEvidence";
 
 export type TagTone = "good" | "bad" | "neutral" | "theme";
 export type Tag = { label: string; tone: TagTone };
@@ -9,10 +11,6 @@ export type Tag = { label: string; tone: TagTone };
 type Taggable = {
   format: string;
   location?: string;
-  /** Stored eligibility for Canada; used when `eligible` is absent. */
-  canadaEligible: string;
-  /** Eligibility for the visitor's own country, worked out by the backend. */
-  eligible?: string;
   requiredPlatform?: string;
   openEnded: string;
   teamRules?: string;
@@ -28,6 +26,28 @@ export function eligibleFor(h: { eligible?: string; canadaEligible: string }) {
   return h.eligible ?? h.canadaEligible;
 }
 
+/** Keep the ranking estimate separate from any verified organizer wording. */
+export function cardEligibility(
+  h: StoredEligibilityFields & { eligible?: string; canadaEligible: string; url: string },
+  country: string,
+) {
+  const eligible = eligibleFor(h);
+  const source = eligibilitySourceUrl(h.eligibilityEvidence?.url);
+  const excerpt = source ? h.eligibilityEvidence?.text.trim() || undefined : undefined;
+  const label = eligible === "yes"
+    ? openToLabel(country)
+    : eligible === "no"
+      ? notOpenToLabel(country)
+      : (country === "Canada" && canadaEligibilityCaveat(h)) || "Eligibility not confirmed";
+  const tone = eligible === "yes" ? "good" : eligible === "no" ? "bad" : "neutral";
+  return {
+    label,
+    tone,
+    excerpt,
+    link: excerpt ? source : eligibilitySourceUrl(h.url),
+  } as const;
+}
+
 const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, "");
 
 // Theme words that only repeat what a status tag on the same card already says.
@@ -37,17 +57,8 @@ const ECHOES: Record<string, string[]> = {
   hybrid: ["hybrid"],
 };
 
-/**
- * The tags under a card: status tags first (format, eligibility, lock-in,
- * team rules), then up to `maxThemes` themes. A theme that repeats a status
- * tag ("Open-ended" next to "Open-ended") or another theme is dropped.
- * `country` is the visitor's country, for the eligibility tag.
- */
-export function cardTags(
-  h: Taggable,
-  maxThemes = 3,
-  country: string = "Canada",
-): Tag[] {
+/** Format, lock-in and team rules, then themes that don't repeat a tag. */
+export function cardTags(h: Taggable, maxThemes = 3): Tag[] {
   const tags: Tag[] = [];
   if (h.format === "online") tags.push({ label: "Online", tone: "good" });
   else if (h.format === "hybrid")
@@ -57,11 +68,6 @@ export function cardTags(
       label: h.location ? `In person · ${h.location}` : "In person",
       tone: "bad",
     });
-  const eligible = eligibleFor(h);
-  if (eligible === "yes")
-    tags.push({ label: openToLabel(country), tone: "good" });
-  if (eligible === "no")
-    tags.push({ label: notOpenToLabel(country), tone: "bad" });
   if (h.requiredPlatform)
     tags.push({ label: `Requires ${h.requiredPlatform}`, tone: "bad" });
   else if (h.openEnded === "yes")

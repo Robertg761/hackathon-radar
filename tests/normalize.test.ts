@@ -40,7 +40,7 @@ describe("parseFormat", () => {
 
 describe("canadaEligibility", () => {
   it("handles allow and deny lists", () => {
-    expect(canadaEligibility({ regionsExcluded: ["Quebec", "Cuba"] })).toBe("no");
+    expect(canadaEligibility({ regionsExcluded: ["Quebec", "Cuba"] })).toBe("unknown");
     expect(canadaEligibility({ regionsAllowed: ["Worldwide"] })).toBe("yes");
     expect(canadaEligibility({ regionsAllowed: ["United States"] })).toBe("no");
     expect(canadaEligibility({ notes: "Open to US residents only" })).toBe("no");

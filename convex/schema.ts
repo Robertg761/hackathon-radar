@@ -16,6 +16,11 @@ export const myStatus = v.union(
   v.literal("entered"),
 );
 
+export const eligibilityEvidence = v.object({
+  text: v.string(),
+  url: v.string(),
+});
+
 export const scoreReason = v.object({
   label: v.string(),
   points: v.number(),
@@ -48,6 +53,7 @@ export default defineSchema({
     regionsAllowed: v.optional(v.array(v.string())),
     regionsExcluded: v.optional(v.array(v.string())),
     eligibilityNotes: v.optional(v.string()),
+    eligibilityEvidence: v.optional(eligibilityEvidence),
     canadaEligible: triState,
     format,
     location: v.optional(v.string()),

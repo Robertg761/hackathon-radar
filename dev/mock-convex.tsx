@@ -293,13 +293,12 @@ function learn({
       Boolean(h.requiredPlatform) && Boolean(source.requiredPlatform);
     const similarity = shared.length + Number(locked);
     if (similarity === 0) continue;
-    const boost = Math.max(
-      -20,
-      Math.min(
-        20,
-        (store.taste.get(h._id)?.boost ?? 0) + sign * (4 + 4 * similarity),
-      ),
-    );
+    const nudge = sign * (4 + 4 * similarity);
+    const existing = store.taste.get(h._id);
+    // Keep an equally strong independent sample memory instead of
+    // deleting it when an opposite reaction happens to cancel it.
+    if (existing && Math.abs(existing.boost) >= Math.abs(nudge)) continue;
+    const boost = Math.max(-20, Math.min(20, (existing?.boost ?? 0) + nudge));
     if (boost === 0) store.taste.delete(h._id);
     else
       store.taste.set(h._id, {
