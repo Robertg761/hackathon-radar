@@ -27,6 +27,7 @@ import {
   type FilterState,
 } from "./components/Filters";
 import { Intro, useIntro } from "./components/Intro";
+import { Picker, usePicker } from "./components/Picker";
 import { RadarScope, ScopeLegend } from "./components/RadarScope";
 import { ScanTicker } from "./components/ScanTicker";
 import { TasteStrip, moved, useTaste } from "./components/Taste";
@@ -87,7 +88,6 @@ function Radar() {
   const [limit, setLimit] = useState(PAGE);
   const [controlsOpen, setControlsOpen] = useState(false);
   const closeControls = useCallback(() => setControlsOpen(false), []);
-  const intro = useIntro();
   const status = useQuery(api.scrapeState.status);
 
   // Changing what the list shows starts again from the first page of cards.
@@ -234,6 +234,10 @@ function Radar() {
   // page says so; when the new scores land, the cards that moved say by how
   // much, and a toast points at the biggest mover.
   const taste = useTaste(now);
+  // A first-time visitor is asked to pick three they would enter. While that
+  // prompt is up, "How it works" waits its turn in the same spot.
+  const picker = usePicker({ matches, taste, now });
+  const intro = useIntro(picker.holding);
   const names = useMemo(
     () =>
       new Map(
@@ -466,6 +470,13 @@ function Radar() {
       </section>
 
       <Intro open={intro.open} onClose={intro.close} />
+      <Picker
+        picker={picker}
+        taste={taste}
+        now={now}
+        names={names}
+        onLocate={locate}
+      />
 
       <div
         id="matches"
