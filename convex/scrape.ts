@@ -17,7 +17,6 @@ import { getSource } from "./sources";
 
 const MAX_LISTING_PAGES_PER_TICK = 2;
 const MAX_ENRICH_PER_TICK = 2;
-const MANUAL_SCAN_COOLDOWN_MS = 10 * 60 * 1000;
 // Keep credits in reserve so enrichment never starves the listing scrapes.
 const ENRICH_RESERVE_CREDITS = 150;
 
@@ -166,16 +165,33 @@ export const tick = internalAction({
   handler: async (ctx) => runTick(ctx, false),
 });
 
-/** "Scan now" button. Rate limited so a public page can't drain credits. */
+/**
+ * "Scan now" button. Public, so it is rate limited to protect the Firecrawl
+ * budget (see lib/scan.ts). A press that does not start a scan is not an
+ * error: `state` and `reason` say the data is fresh or a scan is under way.
+ */
 export const scanNow = action({
   args: {},
-  handler: async (ctx) => {
-    const last = await ctx.runQuery(internal.scrapeState.lastManualScan, {});
-    if (Date.now() - last < MANUAL_SCAN_COOLDOWN_MS) {
-      return { started: false, reason: "A scan ran in the last 10 minutes." };
+  handler: async (
+    ctx,
+  ): Promise<{
+    started: boolean;
+    state: "started" | "running" | "fresh" | "cooldown";
+    reason?: string;
+    lastScanAt?: number;
+    retryAt?: number;
+  }> => {
+    const claim = await ctx.runMutation(internal.scrapeState.claimManualScan, {});
+    if (!claim.start) {
+      const { state, reason, lastScanAt, retryAt } = claim;
+      return { started: false, state, reason, lastScanAt, retryAt };
     }
-    await runTick(ctx, true);
-    return { started: true };
+    try {
+      await runTick(ctx, true);
+    } finally {
+      await ctx.runMutation(internal.scrapeState.finishManualScan, { claimId: claim.claimId });
+    }
+    return { started: true, state: "started" };
   },
 });
 

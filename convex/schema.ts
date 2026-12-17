@@ -98,7 +98,11 @@ export default defineSchema({
     createdAt: v.number(),
     memoryId: v.optional(v.string()),
     memoryError: v.optional(v.string()),
-  }).index("by_hackathon", ["hackathonId"]),
+    // Set when the memory was removed again (the visitor undid or replaced it).
+    forgottenAt: v.optional(v.number()),
+  })
+    .index("by_hackathon", ["hackathonId"])
+    .index("by_visitor_hackathon", ["visitorId", "hackathonId"]),
 
   // "New since you last looked" marker, one row per visitor.
   viewerState: defineTable({
@@ -126,6 +130,33 @@ export default defineSchema({
   })
     .index("by_visitor", ["visitorId"])
     .index("by_visitor_hackathon", ["visitorId", "hackathonId"]),
+
+  // What Radar is learning about a visitor right now, one row each: the
+  // reaction on its way through Supermemory, what the last taste refresh
+  // changed, and Supermemory's summary of them. Drives the live "learning"
+  // state and the score changes shown on cards.
+  tasteStatus: defineTable({
+    visitorId: v.string(),
+    pending: v.optional(
+      v.object({
+        actionId: v.id("userActions"),
+        hackathonId: v.id("hackathons"),
+        name: v.string(),
+        kind: v.union(
+          v.literal("like"),
+          v.literal("dismiss"),
+          v.literal("entered"),
+          v.literal("clear"),
+        ),
+        since: v.number(),
+      }),
+    ),
+    refreshedAt: v.optional(v.number()),
+    changes: v.optional(v.array(v.object({ hackathonId: v.id("hackathons"), delta: v.number() }))),
+    failedAt: v.optional(v.number()),
+    learned: v.optional(v.array(v.string())),
+    learnedAt: v.optional(v.number()),
+  }).index("by_visitor", ["visitorId"]),
 
   // Email digests of new great fits (sent through Resend), one per visitor.
   // Private calendar feed per visitor (a random token, not the visitor id).
@@ -177,6 +208,13 @@ export default defineSchema({
     credits: v.optional(v.number()),
     note: v.optional(v.string()),
   }).index("by_startedAt", ["startedAt"]),
+
+  // One row per accepted "Scan now" press. Claiming is a single mutation, so
+  // two presses at the same moment cannot both start a scan.
+  scanClaims: defineTable({
+    claimedAt: v.number(),
+    finishedAt: v.optional(v.number()),
+  }).index("by_claimedAt", ["claimedAt"]),
 
   // Firecrawl credit ledger per calendar month (free plan is 1,000/month).
   creditLedger: defineTable({

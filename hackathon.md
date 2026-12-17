@@ -13,7 +13,7 @@
 - **Auth:** none
 - **AI models:** none
 - **Started:** 2026-12-15T04:09:52Z
-- **Last updated:** 2026-12-16T14:25:42Z
+- **Last updated:** 2026-12-17T00:40:01Z
 
 ## Partner evidence
 
@@ -130,3 +130,21 @@ biggest prize, newest), a results count, a per-reason score breakdown with bars,
 de-duplicated tags, loading skeletons, clearer empty states, one focus ring style and
 more readable small text. Fixed a hydration mismatch in the radar scope, and added
 tests for tags and sorting, 30 in total (`app/page.tsx`, `app/components/HackathonCard.tsx`, `app/components/Sidebar.tsx`, `app/components/Toasts.tsx`, `app/globals.css`, `lib/cards.ts`, `tests/cards.test.ts`).
+
+### 2026-12-16 - 1317602
+Made the radar work from any country and made its learning visible. Visitors pick a
+country (it starts from the browser's time zone) and each listing's allowed and
+excluded regions and eligibility notes are checked for it at read time; Canada's
+answers are unchanged. After a like or dismissal the card shows "Learning", and when
+new taste scores land the page shows which matches moved and by how much, from a
+per-visitor status row on a live query. Undo now deletes the memory from Supermemory.
+Scan now claims a scan in one mutation, says "already fresh" instead of refusing, and
+a live ticker shows each source reporting in. Fixed "Only 1 days left". 92 tests
+(`convex/lib/eligibility.ts`, `convex/lib/countries.ts`, `convex/taste.ts`, `convex/memory.ts`, `convex/lib/scan.ts`, `convex/scrapeState.ts`, `app/components/ScanTicker.tsx`, `app/components/Taste.tsx`).
+
+### 2026-12-17 - 5b39b62
+Made the hero radar behave like a real one. Blips used to flare on their own timers,
+about 40 degrees after the beam had passed. Now one frame loop turns the beam and
+paints each blip from the beam's bearing: brightest as it is crossed, fading until
+the next pass, with new arrivals staying dark until the beam first finds them. A fast
+acquisition sweep builds the first picture, then eases to cruise speed (`app/components/RadarScope.tsx`, `lib/radar.ts`, `tests/radar.test.ts`).

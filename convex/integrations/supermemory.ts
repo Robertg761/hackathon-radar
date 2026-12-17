@@ -3,7 +3,7 @@
 // Stores why each visitor liked, dismissed or entered a hackathon, and searches
 // those memories to give new listings a learned "taste" boost.
 
-import { Supermemory } from "supermemory";
+import { Supermemory, SupermemoryError } from "supermemory";
 
 /** Each visitor gets their own memory space, keyed by their anonymous id. */
 export function namespaceFor(visitorId: string) {
@@ -57,8 +57,49 @@ export async function rememberReaction(input: {
     supportingContext: SUPPORTING_CONTEXT,
     metadata: { kind: input.kind, hackathon: input.hackathonName },
     date: new Date().toISOString(),
+    // Optional: SUPERMEMORY_DREAMING=instant makes Supermemory extract
+    // memories (and so update the visitor's profile) within about a minute,
+    // at one extra billed operation per reaction. Unset keeps its default.
+    ...(process.env.SUPERMEMORY_DREAMING === "instant" ? { dreaming: "instant" as const } : {}),
   });
   return res.id;
+}
+
+/**
+ * Whether Supermemory has finished indexing a stored reaction, so a search
+ * can find it. One cheap read; it does not search.
+ */
+export async function reactionIndexed(visitorId: string, memoryId: string): Promise<boolean> {
+  const doc = await getClient().documents.get(namespaceFor(visitorId), memoryId);
+  return doc.system.status === "done";
+}
+
+const ALREADY_GONE = /not.?found|no such|does not exist|already (deleted|removed)|404/i;
+
+/**
+ * Remove reactions the visitor has taken back, with everything Supermemory
+ * derived from them. Takes the ids `rememberReaction` returned. A memory that
+ * is already gone counts as removed; `failed` lists any Supermemory kept.
+ */
+export async function forgetReactions(
+  visitorId: string,
+  memoryIds: string[],
+): Promise<{ gone: string[]; failed: { id: string; error: string }[] }> {
+  if (memoryIds.length === 0) return { gone: [], failed: [] };
+  try {
+    const { errors } = await getClient().documents.delete(namespaceFor(visitorId), {
+      ids: memoryIds,
+    });
+    const failed = (errors ?? []).filter((e) => !ALREADY_GONE.test(e.error));
+    const kept = new Set(failed.map((e) => e.id));
+    return { gone: memoryIds.filter((id) => !kept.has(id)), failed };
+  } catch (e) {
+    // The visitor's whole memory space no longer exists: nothing left to remove.
+    if (e instanceof SupermemoryError && e.statusCode === 404) {
+      return { gone: memoryIds, failed: [] };
+    }
+    throw e;
+  }
 }
 
 /**

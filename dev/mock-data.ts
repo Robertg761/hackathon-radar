@@ -1,5 +1,6 @@
 // Sample data for the UI preview (npm run dev:mock). Names, sites, deadlines and
 // prizes are copied from real listings the radar found on 2026-12-16.
+import { canadaEligibility } from "../convex/lib/normalize";
 import { DEFAULT_PREFERENCES, scoreHackathon } from "../convex/lib/scoring";
 
 type Row = [
@@ -12,7 +13,10 @@ type Row = [
     open: "yes" | "no";
     free: "yes" | "no";
     platform: string;
-    ca: "yes" | "no" | "unknown";
+    /** Where entrants may live. Online events default to worldwide. */
+    regions: string[];
+    excluded: string[];
+    notes: string;
     themes: string[];
     tagline: string;
     taste: [number, string];
@@ -46,7 +50,7 @@ const ROWS: Row[] = [
     {
       open: "yes",
       free: "yes",
-      themes: ["Agents", "Web"],
+      themes: ["AI", "Agents", "Web"],
       tagline: "Agents that browse, act and cooperate on the open web.",
       taste: [8, "Similar to agent hackathons you liked"],
     },
@@ -99,6 +103,7 @@ const ROWS: Row[] = [
       open: "no",
       free: "no",
       platform: "Twilio",
+      regions: ["United States", "Canada"],
       themes: ["Voice", "AI"],
       taste: [-8, "Similar to sponsor-locked ones you dismissed"],
     },
@@ -109,7 +114,15 @@ const ROWS: Row[] = [
     "2026-12-29T00:00",
     "online",
     10000,
-    { open: "no", platform: "Stellar", themes: ["Web3"], isNew: true },
+    {
+      open: "no",
+      platform: "Stellar",
+      regions: [],
+      excluded: ["Brazil", "Italy"],
+      notes: "Open worldwide except where prohibited.",
+      themes: ["Web3"],
+      isNew: true,
+    },
   ],
   [
     "HackTheFashion Global'26",
@@ -133,7 +146,12 @@ const ROWS: Row[] = [
     "2027-01-12T00:00",
     "online",
     25000,
-    { open: "no", platform: "JetBrains", themes: ["Games", "Esports"] },
+    {
+      open: "no",
+      platform: "JetBrains",
+      regions: ["North America", "Europe"],
+      themes: ["Games", "Esports"],
+    },
   ],
   [
     "Winter of Code 6.0",
@@ -141,7 +159,11 @@ const ROWS: Row[] = [
     "2027-01-10T00:00",
     "online",
     null,
-    { themes: ["Open source"] },
+    {
+      regions: [],
+      notes: "Open to students in India.",
+      themes: ["Open source"],
+    },
   ],
   ["CODERAVE 2.0", "devfolio", "2027-01-01T00:00", "online", null, {}],
   [
@@ -158,7 +180,7 @@ const ROWS: Row[] = [
     "2027-01-10T00:00",
     "in_person",
     null,
-    { ca: "yes", loc: "Waterloo, ON" },
+    { regions: ["Canada"], loc: "Waterloo, Ontario, CA" },
   ],
   [
     "UofTHacks",
@@ -166,7 +188,7 @@ const ROWS: Row[] = [
     "2027-01-17T00:00",
     "in_person",
     null,
-    { ca: "yes", loc: "Toronto, ON" },
+    { regions: ["Canada"], loc: "Toronto, Ontario, CA" },
   ],
   [
     "HackTU 8.0",
@@ -174,7 +196,7 @@ const ROWS: Row[] = [
     "2027-02-06T00:00",
     "in_person",
     null,
-    { loc: "Patiala, India" },
+    { loc: "Patiala, Punjab, IN" },
   ],
   [
     "Codegeist 2026: Build with context. Ship with confidence.",
@@ -195,10 +217,20 @@ export const NOW = Date.parse("2026-12-16T04:20:00Z");
 
 export const hackathons = ROWS.map(
   ([name, sites, dl, format, prize, o = {}], i) => {
+    // The region fields a real listing stores; eligibility follows from them.
+    const regionsAllowed =
+      o.regions ?? (format === "online" ? ["Worldwide"] : undefined);
     const base = {
       format,
-      canadaEligible: (o.ca ?? (format === "online" ? "yes" : "unknown")) as
-        "yes" | "no" | "unknown",
+      regionsAllowed: regionsAllowed?.length ? regionsAllowed : undefined,
+      regionsExcluded: o.excluded,
+      eligibilityNotes: o.notes,
+      location: o.loc,
+      canadaEligible: canadaEligibility({
+        regionsAllowed,
+        regionsExcluded: o.excluded,
+        notes: o.notes,
+      }),
       openEnded: (o.open ?? "unknown") as "yes" | "no" | "unknown",
       freeStack: (o.free ?? "unknown") as "yes" | "no" | "unknown",
       requiredPlatform: o.platform,
@@ -216,7 +248,6 @@ export const hackathons = ROWS.map(
       name,
       url: "#",
       tagline: o.tagline,
-      location: o.loc,
       sources: sites.split("+").map((site) => ({ site, url: "#" })),
       prizeSummary: prize ? `$${prize.toLocaleString()} in prizes` : undefined,
       themes: o.themes ?? [],
@@ -233,9 +264,14 @@ export const hackathons = ROWS.map(
 export const arrival = (() => {
   const base = {
     format: "online" as const,
+    regionsAllowed: ["Worldwide"] as string[] | undefined,
+    regionsExcluded: undefined as string[] | undefined,
+    eligibilityNotes: undefined as string | undefined,
+    location: undefined as string | undefined,
     canadaEligible: "yes" as const,
     openEnded: "yes" as const,
     freeStack: "yes" as const,
+    requiredPlatform: undefined as string | undefined,
     prizeTotalUsd: 20000,
     deadlineAt: NOW + 24 * 86_400_000,
   };
@@ -270,6 +306,7 @@ const run = (
   kind,
   status: "ok",
   startedAt: NOW - mins * 60_000,
+  finishedAt: NOW - mins * 60_000 + 20_000,
   ...extra,
 });
 
@@ -278,12 +315,15 @@ export const responses: Record<string, unknown> = {
   "hackathons:viewerState": { lastSeenAt: NOW - 2 * 3_600_000 },
   "scrapeState:status": {
     runs: [
-      run("devpost", "listing", 4, { found: 24, inserted: 2 }),
-      run("dorahacks", "listing", 38, { found: 8, inserted: 1 }),
-      run("starfieldlabs.ai", "enrich", 39, { note: "Dark Factory Hackathon" }),
-      run("devfolio", "listing", 52, { found: 24, inserted: 21 }),
-      run("luma", "listing", 53, { found: 4, inserted: 4 }),
-      run("mlh", "listing", 230, { found: 48, inserted: 48 }),
+      // The latest scan: two listing pages, then one rules page. It is older
+      // than the "Scan now" cooldown, so the first press runs a scan.
+      run("starfieldlabs.ai", "enrich", 14, { note: "Dark Factory Hackathon" }),
+      run("dorahacks", "listing", 14.4, { found: 8, inserted: 1 }),
+      run("devpost", "listing", 14.8, { found: 24, inserted: 2 }),
+      // Earlier scheduled scans.
+      run("devfolio", "listing", 254, { found: 24, inserted: 21 }),
+      run("luma", "listing", 254.4, { found: 4, inserted: 4 }),
+      run("mlh", "listing", 494, { found: 48, inserted: 48 }),
     ],
     creditsUsed: 120,
     creditBudget: 900,
@@ -298,7 +338,7 @@ export const responses: Record<string, unknown> = {
     firecrawlReady: true,
     supermemoryReady: true,
   },
-  "preferences:get": { ...DEFAULT_PREFERENCES },
+  "preferences:get": { ...DEFAULT_PREFERENCES, saved: true },
   "memory:learned": {
     ready: true,
     lines: [

@@ -1,82 +1,38 @@
 "use client";
 
+import { openToLabel } from "@/convex/lib/countries";
 import { SORTS, type SortId } from "@/lib/cards";
+import {
+  NO_FILTERS,
+  activeFilterCount,
+  applyFilters,
+  type FilterState,
+} from "@/lib/filters";
 import { ChevronIcon, SearchIcon, XIcon } from "./icons";
 
-export type FilterState = {
-  q: string;
-  onlineOnly: boolean;
-  canadaOnly: boolean;
-  bigPrizes: boolean;
-  enoughTime: boolean;
-};
+export { NO_FILTERS, activeFilterCount, applyFilters, type FilterState };
 
-export const NO_FILTERS: FilterState = {
-  q: "",
-  onlineOnly: false,
-  canadaOnly: false,
-  bigPrizes: false,
-  enoughTime: false,
-};
-
-type Filterable = {
-  name: string;
-  organizer?: string;
-  tagline?: string;
-  themes: string[];
-  format: string;
-  canadaEligible: string;
-  prizeTotalUsd?: number;
-  deadlineAt?: number;
-};
-
-export function applyFilters<T extends Filterable>(
-  rows: T[],
-  f: FilterState,
-  now: number,
-) {
-  const q = f.q.trim().toLowerCase();
-  return rows.filter((h) => {
-    if (q) {
-      const hay = [h.name, h.organizer, h.tagline, ...h.themes]
-        .join(" ")
-        .toLowerCase();
-      if (!hay.includes(q)) return false;
-    }
-    if (f.onlineOnly && h.format !== "online" && h.format !== "hybrid")
-      return false;
-    if (f.canadaOnly && h.canadaEligible !== "yes") return false;
-    if (f.bigPrizes && (h.prizeTotalUsd ?? 0) < 1000) return false;
-    if (f.enoughTime && (!h.deadlineAt || h.deadlineAt - now < 7 * 86_400_000))
-      return false;
-    return true;
-  });
-}
-
-export function activeFilterCount(f: FilterState) {
-  return (
-    Number(f.q.trim() !== "") +
-    Number(f.onlineOnly) +
-    Number(f.canadaOnly) +
-    Number(f.bigPrizes) +
-    Number(f.enoughTime)
-  );
-}
-
-const CHIPS: { key: keyof Omit<FilterState, "q">; label: string }[] = [
-  { key: "onlineOnly", label: "Online" },
-  { key: "canadaOnly", label: "Open to Canada" },
-  { key: "bigPrizes", label: "$1k+ prizes" },
-  { key: "enoughTime", label: "7+ days left" },
-];
+type Chip = { key: keyof Omit<FilterState, "q">; label: string };
 
 export function Filters({
   value,
   onChange,
+  country,
 }: {
   value: FilterState;
   onChange: (f: FilterState) => void;
+  /** The visitor's country; undefined until their preferences have loaded. */
+  country: string | undefined;
 }) {
+  const chips: Chip[] = [
+    { key: "onlineOnly", label: "Online" },
+    {
+      key: "eligibleOnly",
+      label: country ? openToLabel(country) : "Open to you",
+    },
+    { key: "bigPrizes", label: "$1k+ prizes" },
+    { key: "enoughTime", label: "7+ days left" },
+  ];
   return (
     <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
       <div className="relative min-w-0 flex-1">
@@ -109,7 +65,7 @@ export function Filters({
         aria-label="Quick filters"
         className="no-scrollbar -mx-4 flex gap-2 overflow-x-auto px-4 py-0.5 sm:mx-0 sm:px-0.5"
       >
-        {CHIPS.map((c) => (
+        {chips.map((c) => (
           <button
             key={c.key}
             type="button"

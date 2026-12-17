@@ -3,8 +3,10 @@
 import { useAction, useMutation, useQuery } from "convex/react";
 import { useEffect, useId, useRef, useState } from "react";
 import { api } from "@/convex/_generated/api";
+import { ANYWHERE, COUNTRY_CHOICES, placeLabel } from "@/convex/lib/countries";
 import { timeAgo } from "./hooks";
-import { ChevronIcon, XIcon } from "./icons";
+import { CheckIcon, ChevronIcon, HeartIcon, XIcon } from "./icons";
+import { NOTED, moved, useTaste } from "./Taste";
 import { useToast } from "./Toasts";
 import { useVisitorId } from "./visitor";
 
@@ -143,6 +145,28 @@ export function Preferences() {
       hint="Yours alone. Changes re-rank the list live."
       status={saved ? "Saved" : undefined}
     >
+      <label className="grid gap-1.5 text-sm text-zinc-200">
+        Your country
+        <span className="relative">
+          <select
+            value={prefs.country}
+            onChange={(e) => update({ country: e.target.value })}
+            className="field appearance-none pr-9"
+          >
+            {COUNTRY_CHOICES.map((c) => (
+              <option key={c} value={c}>
+                {c === ANYWHERE ? "Anywhere (or not listed)" : c}
+              </option>
+            ))}
+          </select>
+          <ChevronIcon className="pointer-events-none absolute top-1/2 right-3 h-3 w-3 -translate-y-1/2 text-mute" />
+        </span>
+        <span className="text-xs leading-relaxed text-mute">
+          {prefs.country === ANYWHERE
+            ? "Only hackathons open worldwide count as confirmed for you."
+            : `Each hackathon's rules are checked for ${placeLabel(prefs.country)}.`}
+        </span>
+      </label>
       <div className="-my-1 grid">
         <Toggle
           label="Prefer online"
@@ -179,59 +203,177 @@ export function Preferences() {
         format={(v) => (v === 0 ? "Ignore prizes" : `${v}×`)}
         onCommit={(v) => update({ prizeWeight: v })}
       />
-      <p className="text-xs text-mute">
-        Eligibility is checked for {prefs.country}.
-      </p>
     </Panel>
   );
 }
 
-export function Learned({ refreshKey }: { refreshKey: number }) {
-  const learned = useAction(api.memory.learned);
+/** Supermemory's summary is re-read when the cached copy is older than this. */
+const PROFILE_MAX_AGE_MS = 5 * 60 * 1000;
+
+const REACTION_ICON = {
+  liked: <HeartIcon filled className="h-3 w-3 text-signal" />,
+  entered: <CheckIcon className="h-3 w-3 text-sky" />,
+  dismissed: <XIcon className="h-3 w-3 text-coral" />,
+};
+
+/**
+ * "What Radar has learned": the reaction it is learning from right now, the
+ * reactions it has stored, and Supermemory's own summary of the visitor. It
+ * reads the reactive `taste.status` query, so it updates by itself when a
+ * reaction lands; nothing here polls.
+ */
+export function Learned({ now }: { now: number }) {
   const visitorId = useVisitorId();
-  const [state, setState] = useState<{
-    ready: boolean;
-    lines: string[];
-  } | null>(null);
+  const { status, phase, unavailable } = useTaste(now);
+  const readProfile = useAction(api.memory.learned);
+  // Shown only when the live status is unavailable (an older backend).
+  const [plain, setPlain] = useState<string[] | null>(null);
   useEffect(() => {
-    if (!visitorId) return;
-    let live = true;
-    learned({ visitorId })
-      .then((r) => live && setState(r))
-      .catch(() => live && setState({ ready: false, lines: [] }));
-    return () => {
-      live = false;
-    };
-  }, [learned, refreshKey, visitorId]);
+    if (!unavailable || !visitorId) return;
+    readProfile({ visitorId })
+      .then((r) => setPlain(r.lines))
+      .catch(() => setPlain([]));
+  }, [unavailable, visitorId, readProfile]);
+  // The summary is cached with the status. Ask Supermemory for it once per
+  // visit, and only when that copy is missing or old.
+  const asked = useRef(false);
+  const [answered, setAnswered] = useState(false);
+  const ready = status?.ready;
+  const learnedAt = status?.learnedAt;
+  useEffect(() => {
+    if (!visitorId || !ready || learnedAt === undefined || asked.current)
+      return;
+    asked.current = true;
+    if (learnedAt !== null && Date.now() - learnedAt < PROFILE_MAX_AGE_MS)
+      return;
+    readProfile({ visitorId })
+      .catch(() => {})
+      .finally(() => setAnswered(true));
+  }, [visitorId, ready, learnedAt, readProfile]);
+
+  if (!status)
+    return (
+      <Panel title="What Radar has learned">
+        {plain ? <LearnedLines lines={plain} /> : <Skeleton lines={3} />}
+      </Panel>
+    );
+  const { liked, entered, dismissed } = status.reactions;
+  const total = liked + entered + dismissed;
+  const counts = [
+    liked && `${liked} liked`,
+    entered && `${entered} entered`,
+    dismissed && `${dismissed} dismissed`,
+  ].filter(Boolean);
+  const lines = status.learned;
   return (
     <Panel
       title="What Radar has learned"
       hint="From your reactions, via Supermemory."
+      status={phase?.phase === "learning" ? "Learning…" : undefined}
     >
-      {!state ? (
-        <Skeleton lines={3} />
-      ) : !state.ready ? (
+      {!status.ready ? (
         <p className="text-sm text-mute">
           Supermemory isn&apos;t connected yet.
         </p>
-      ) : state.lines.length === 0 ? (
-        <p className="text-sm text-mute">
-          Nothing yet. Like or dismiss a few hackathons and your taste shows up
-          here.
-        </p>
       ) : (
-        <ul className="grid gap-1.5 text-[13px] leading-snug text-zinc-200">
-          {state.lines.map((l) => (
-            <li key={l} className="flex gap-2">
-              <span aria-hidden className="text-violet-300">
-                ✦
+        <>
+          {phase && phase.phase !== "idle" && (
+            <p
+              role="status"
+              className="flex items-start gap-2 text-[13px] leading-snug text-violet-200"
+            >
+              <span className="relative mt-[5px] flex h-1.5 w-1.5 shrink-0">
+                {phase.phase === "learning" && (
+                  <span className="ping-soft absolute inline-flex h-full w-full rounded-full bg-violet-300" />
+                )}
+                <span className="relative inline-flex h-1.5 w-1.5 rounded-full bg-violet-300" />
               </span>
-              <span>{l}</span>
-            </li>
-          ))}
-        </ul>
+              <span>
+                {phase.phase === "learning"
+                  ? `${NOTED[phase.pending.kind](phase.pending.name)} ${
+                      phase.pending.kind === "clear"
+                        ? "Scores will settle shortly."
+                        : "Learning from it now."
+                    }`
+                  : phase.phase === "failed"
+                    ? "Your last reaction is saved, but Supermemory couldn't be reached to learn from it."
+                    : `Taste updated ${timeAgo(phase.at, now)} · ${
+                        phase.changes.length
+                          ? moved(phase.changes.length)
+                          : "no scores moved"
+                      }`}
+              </span>
+            </p>
+          )}
+          {total > 0 && (
+            <div>
+              <p className="hud text-faint">
+                Learning from · {counts.join(" · ")}
+              </p>
+              <ul className="mt-1.5 grid gap-1 text-[13px] leading-snug">
+                {status.recent.map((r) => (
+                  <li key={r.hackathonId} className="flex items-start gap-2">
+                    <span className="mt-[3px] shrink-0">
+                      {REACTION_ICON[r.status]}
+                    </span>
+                    <span className="min-w-0 text-zinc-200">
+                      <span className="sr-only">{r.status}: </span>
+                      {r.name}
+                      {r.reason && (
+                        <span className="text-mute"> · {r.reason}</span>
+                      )}
+                    </span>
+                  </li>
+                ))}
+                {total > status.recent.length && (
+                  <li className="pl-5 text-xs text-mute">
+                    and {total - status.recent.length} more
+                  </li>
+                )}
+              </ul>
+            </div>
+          )}
+          {lines && lines.length > 0 ? (
+            <div>
+              <p className="hud mb-1.5 text-faint">
+                Supermemory&apos;s read on you
+              </p>
+              <LearnedLines lines={lines} />
+            </div>
+          ) : lines === null && !answered ? (
+            <Skeleton lines={2} />
+          ) : (
+            <p className="text-sm text-mute">
+              {total === 0
+                ? "Nothing yet. Like or dismiss a few hackathons and your taste shows up here."
+                : "Supermemory writes a summary of your taste once it has digested these. Your reactions already shape the ranking."}
+            </p>
+          )}
+        </>
       )}
     </Panel>
+  );
+}
+
+function LearnedLines({ lines }: { lines: string[] }) {
+  if (lines.length === 0)
+    return (
+      <p className="text-sm text-mute">
+        Nothing yet. Like or dismiss a few hackathons and your taste shows up
+        here.
+      </p>
+    );
+  return (
+    <ul className="grid gap-1.5 text-[13px] leading-snug text-zinc-200">
+      {lines.map((l) => (
+        <li key={l} className="flex gap-2">
+          <span aria-hidden className="text-violet-300">
+            ✦
+          </span>
+          <span>{l}</span>
+        </li>
+      ))}
+    </ul>
   );
 }
 

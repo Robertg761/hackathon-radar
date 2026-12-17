@@ -403,14 +403,18 @@ button:disabled {
   transform-box: view-box;
 }
 
-/* A blip flares as the beam passes over it, then fades to a dim afterglow. */
-@keyframes blip {
-  0% { opacity: 1; r: var(--r-hot); }
-  12% { opacity: 0.85; }
-  100% { opacity: 0.28; r: var(--r); }
+/* The scope's frame loop (RadarScope.tsx) paints each blip as the beam
+   crosses it. While it runs, a blip the beam has not found yet stays dark.
+   With motion off the loop never starts and every blip is simply visible. */
+.scope[data-live] .blip-g {
+  opacity: 0;
+  pointer-events: none;
 }
-.blip {
-  animation: blip var(--sweep-period, 6s) linear infinite;
+.scope[data-live] .blip-ring {
+  opacity: 0;
+}
+.blip-ring {
+  opacity: 0.7;
 }
 
 @keyframes ripple {
@@ -467,6 +471,14 @@ button:disabled {
 }
 .count-flash {
   animation: count-flash 1.2s ease-out;
+}
+
+/* The note on a card whose score a taste update just moved. */
+@keyframes taste-flash {
+  from { background-color: rgba(196, 181, 253, 0.45); box-shadow: 0 0 16px rgba(196, 181, 253, 0.55); }
+}
+.taste-flash {
+  animation: taste-flash 1.6s ease-out;
 }
 
 /* A pressed action button pops once so the press registers. */
@@ -526,8 +538,8 @@ button:disabled {
   html {
     scroll-behavior: auto;
   }
-  .sweep, .blip, .ripple, .ping-soft, .scan-line, .card-in, .locate,
-  .count-flash, .pop, .reveal, .toast-in, .toast-timer, .skeleton {
+  .sweep, .ripple, .ping-soft, .scan-line, .card-in, .locate,
+  .count-flash, .taste-flash, .pop, .reveal, .toast-in, .toast-timer, .skeleton {
     animation: none !important;
   }
   [data-tip]::after {

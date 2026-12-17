@@ -1,6 +1,7 @@
 // Pure scoring: rank a hackathon against a visitor's preferences and explain why.
 // Every point added or removed comes with a human-readable reason for the UI.
 
+import { notOpenToLabel, openToLabel } from "./countries";
 import type { Format, TriState } from "./normalize";
 
 export type Preferences = {
@@ -24,7 +25,10 @@ export const DEFAULT_PREFERENCES: Preferences & { hideDismissed: boolean } = {
 
 export type Scorable = {
   format: Format;
+  /** Eligibility stored on the listing, for Canada (the baseline country). */
   canadaEligible: TriState;
+  /** Eligibility for the visitor's own country, when it was worked out. */
+  eligible?: TriState;
   openEnded: TriState;
   freeStack: TriState;
   requiredPlatform?: string;
@@ -62,8 +66,9 @@ export function scoreHackathon(
   }
 
   // Eligibility from the visitor's country.
-  if (h.canadaEligible === "yes") add(15, `Open to ${prefs.country}`);
-  else if (h.canadaEligible === "no") add(-100, `Not open to ${prefs.country}`);
+  const eligible = h.eligible ?? h.canadaEligible;
+  if (eligible === "yes") add(15, openToLabel(prefs.country));
+  else if (eligible === "no") add(-100, notOpenToLabel(prefs.country));
   else add(-5, "Eligibility not confirmed yet");
 
   // Open-ended vs locked into a sponsor platform.
@@ -93,10 +98,9 @@ export function scoreHackathon(
   const left = daysLeft(h.deadlineAt, now);
   if (left !== undefined) {
     if (left < 0) add(-200, "Submissions closed");
-    else if (left < prefs.minBuildDays) {
-      add(-30, `Only ${Math.max(0, Math.floor(left))} days left to build`);
-    } else if (left < prefs.minBuildDays * 2) add(5, `${Math.floor(left)} days to build`);
-    else add(10, `${Math.floor(left)} days to build`);
+    else if (left < prefs.minBuildDays) add(-30, buildTimeLabel(left, true));
+    else if (left < prefs.minBuildDays * 2) add(5, buildTimeLabel(left, false));
+    else add(10, buildTimeLabel(left, false));
   }
 
   // Learned taste from Supermemory.
@@ -105,6 +109,17 @@ export function scoreHackathon(
   const score = BASE + reasons.reduce((s, r) => s + r.points, 0);
   reasons.sort((a, b) => Math.abs(b.points) - Math.abs(a.points));
   return { score, reasons };
+}
+
+/**
+ * The build-time reason on a card or in an email: "12 days to build", or when
+ * time is short "Only 1 day left to build". Counts whole days remaining.
+ */
+export function buildTimeLabel(daysLeft: number, short: boolean) {
+  const n = Math.max(0, Math.floor(daysLeft));
+  if (n === 0) return short ? "Less than a day left to build" : "Less than a day to build";
+  const days = `${n} ${n === 1 ? "day" : "days"}`;
+  return short ? `Only ${days} left to build` : `${days} to build`;
 }
 
 export function formatUsd(n: number) {

@@ -15,7 +15,7 @@ const STEPS = [
     n: "02",
     tag: "Convex",
     title: "Scores the fit, shows why",
-    body: "Online? Open to Canada? Locked to a sponsor's platform? Enough time to build? Every point is explained, and new matches appear live.",
+    body: "Online? Open to your country? Locked to a sponsor's platform? Enough time to build? Every point is explained, and new matches appear live.",
   },
   {
     n: "03",

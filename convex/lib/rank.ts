@@ -1,13 +1,17 @@
 import type { QueryCtx } from "../_generated/server";
+import { countryChoice } from "./countries";
+import { eligibilityForVisitor } from "./eligibility";
 import { getPrefs } from "./prefs";
 import { scoreHackathon } from "./scoring";
 
 /**
- * Score the top hackathons for one visitor: their preferences, their
- * like / dismiss / entered state, and their learned Supermemory taste.
+ * Score the top hackathons for one visitor: their preferences (including
+ * whether each one is open to their country), their like / dismiss / entered
+ * state, and their learned Supermemory taste.
  */
 export async function rankForVisitor(ctx: QueryCtx, visitorId: string, now: number) {
-  const prefs = await getPrefs(ctx, visitorId);
+  const saved = await getPrefs(ctx, visitorId);
+  const prefs = { ...saved, country: countryChoice(saved.country) };
   const statuses = new Map(
     (
       await ctx.db
@@ -28,13 +32,17 @@ export async function rankForVisitor(ctx: QueryCtx, visitorId: string, now: numb
   return rows.map((h) => {
     const status = statuses.get(h._id);
     const taste = tastes.get(h._id);
+    const eligible = eligibilityForVisitor(h, prefs.country);
     const { score, reasons } = scoreHackathon(
-      { ...h, tasteBoost: taste?.boost, tasteReason: taste?.reason },
+      { ...h, eligible, tasteBoost: taste?.boost, tasteReason: taste?.reason },
       prefs,
       now,
     );
     return {
       ...h,
+      // Whether this visitor can enter from their country. `canadaEligible`
+      // stays the stored answer for Canada.
+      eligible,
       score,
       scoreReasons: reasons,
       myStatus: status?.status,

@@ -1,6 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { buildIcs } from "../convex/lib/ics";
-import { DEFAULT_PREFERENCES, scoreHackathon, type Scorable } from "../convex/lib/scoring";
+import {
+  DEFAULT_PREFERENCES,
+  buildTimeLabel,
+  scoreHackathon,
+  type Scorable,
+} from "../convex/lib/scoring";
 
 const NOW = Date.UTC(2026, 11, 15);
 const DAY = 86_400_000;
@@ -42,6 +47,29 @@ describe("scoreHackathon", () => {
   it("penalises too little time to build", () => {
     const rushed = scoreHackathon({ ...base, deadlineAt: NOW + 2 * DAY }, DEFAULT_PREFERENCES, NOW);
     expect(rushed.reasons.some((r) => r.label.startsWith("Only 2 days"))).toBe(true);
+  });
+
+  it("words the time left correctly for one day and for under a day", () => {
+    const label = (days: number, minBuildDays = 5) =>
+      scoreHackathon(
+        { ...base, deadlineAt: NOW + days * DAY },
+        { ...DEFAULT_PREFERENCES, minBuildDays },
+        NOW,
+      ).reasons.find((r) => /build/.test(r.label))?.label;
+    expect(label(1.5)).toBe("Only 1 day left to build");
+    expect(label(0.4)).toBe("Less than a day left to build");
+    expect(label(3.9)).toBe("Only 3 days left to build");
+    expect(label(1.2, 1)).toBe("1 day to build");
+    expect(label(0.5, 0)).toBe("Less than a day to build");
+    expect(label(20)).toBe("20 days to build");
+  });
+
+  it("never writes '1 days' or '0 days'", () => {
+    for (const short of [true, false]) {
+      for (const d of [0, 0.99, 1, 1.99, 2, 30]) {
+        expect(buildTimeLabel(d, short)).not.toMatch(/\b[01] days\b/);
+      }
+    }
   });
 
   it("applies learned taste from Supermemory", () => {

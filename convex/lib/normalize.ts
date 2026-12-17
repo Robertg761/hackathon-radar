@@ -1,6 +1,8 @@
 // Pure helpers that turn messy scraped values into clean, comparable fields.
 // No Convex imports here so the logic is easy to unit test.
 
+import { eligibilityFor } from "./eligibility";
+
 const STOP_WORDS = new Set([
   "hackathon",
   "hack",
@@ -103,33 +105,22 @@ export function parseFormat(text: string | undefined | null): Format {
 
 export type TriState = "yes" | "no" | "unknown";
 
-const CANADA = /\b(canada|canadian|ca residents?)\b/i;
-const WORLDWIDE = /\b(worldwide|global(ly)?|all countries|anywhere|international|open to (all|everyone))\b/i;
-
 /**
  * Decide whether someone in Canada can enter, from allowed / excluded region
- * lists plus any free-text eligibility notes.
+ * lists plus any free-text eligibility notes. This is what is stored on each
+ * listing as `canadaEligible`; other countries are answered at read time by
+ * the same function (see ./eligibility.ts).
  */
 export function canadaEligibility(input: {
   regionsAllowed?: string[];
   regionsExcluded?: string[];
   notes?: string;
 }): TriState {
-  const excluded = (input.regionsExcluded ?? []).join(" | ");
-  if (CANADA.test(excluded) || /quebec/i.test(excluded)) return "no";
-  const allowed = (input.regionsAllowed ?? []).join(" | ");
-  if (allowed) {
-    if (CANADA.test(allowed) || WORLDWIDE.test(allowed)) return "yes";
-    if (/north america/i.test(allowed)) return "yes";
-    return "no";
-  }
-  const notes = input.notes ?? "";
-  if (/(us|united states|u\.s\.) (residents|citizens) only/i.test(notes)) return "no";
-  if (CANADA.test(notes) && /(not|except|exclud|ineligible)/i.test(notes)) {
-    return "unknown";
-  }
-  if (CANADA.test(notes) || WORLDWIDE.test(notes)) return "yes";
-  return "unknown";
+  return eligibilityFor("Canada", {
+    regionsAllowed: input.regionsAllowed,
+    regionsExcluded: input.regionsExcluded,
+    notes: input.notes,
+  });
 }
 
 /** Cheap stable hash for cache keys (FNV-1a, hex). */

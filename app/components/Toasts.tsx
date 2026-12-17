@@ -14,7 +14,7 @@ import {
 // One toast stack for the whole page: new signals arriving live, and
 // confirmation (with Undo) after liking, entering or dismissing a hackathon.
 
-type Tone = "signal" | "sky" | "coral" | "neutral";
+type Tone = "signal" | "sky" | "coral" | "taste" | "neutral";
 
 export type ToastInput = {
   /** Reusing a key replaces the earlier toast instead of stacking. */
@@ -48,6 +48,12 @@ const TONE: Record<Tone, { border: string; text: string; bar: string }> = {
   },
   sky: { border: "border-sky/50", text: "text-sky", bar: "bg-sky" },
   coral: { border: "border-coral/50", text: "text-coral", bar: "bg-coral" },
+  // Learned taste (Supermemory) is violet everywhere it appears.
+  taste: {
+    border: "border-violet-300/50",
+    text: "text-violet-300",
+    bar: "bg-violet-300",
+  },
   neutral: { border: "border-edge", text: "text-mute", bar: "bg-mute" },
 };
 

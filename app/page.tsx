@@ -3,7 +3,11 @@
 import { useAction, useMutation, useQuery } from "convex/react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api } from "@/convex/_generated/api";
+import { ANYWHERE } from "@/convex/lib/countries";
+import { scanNotice } from "@/convex/lib/scan";
+import { signed } from "@/convex/lib/taste";
 import { SORTS, sortRows, type SortId } from "@/lib/cards";
+import { scanFeed } from "@/lib/scanFeed";
 import { HackathonCard } from "./components/HackathonCard";
 import {
   CalendarFeed,
@@ -13,6 +17,7 @@ import {
   Preferences,
   ScrapeLog,
 } from "./components/Sidebar";
+import { useCountry } from "./components/country";
 import {
   Filters,
   NO_FILTERS,
@@ -23,6 +28,8 @@ import {
 } from "./components/Filters";
 import { Intro, useIntro } from "./components/Intro";
 import { RadarScope, ScopeLegend } from "./components/RadarScope";
+import { ScanTicker } from "./components/ScanTicker";
+import { TasteStrip, moved, useTaste } from "./components/Taste";
 import { BellIcon, SlidersIcon } from "./components/icons";
 import { useGreatFitNotifications } from "./components/notify";
 import { timeAgo, useNow } from "./components/hooks";
@@ -55,13 +62,15 @@ function Radar() {
   const toast = useToast();
   const [view, setViewState] = useState<View>("matches");
   // Matches always load: they drive the radar and the headline stats.
+  // Ranking depends on the visitor's country, so the lists wait for it.
+  const { country, settled } = useCountry();
   const matches = useQuery(
     api.hackathons.list,
-    visitorId ? { view: "matches", visitorId } : "skip",
+    visitorId && settled ? { view: "matches", visitorId } : "skip",
   );
   const other = useQuery(
     api.hackathons.list,
-    visitorId && view !== "matches" ? { view, visitorId } : "skip",
+    visitorId && settled && view !== "matches" ? { view, visitorId } : "skip",
   );
   const hackathons = view === "matches" ? matches : other;
   const viewer = useQuery(
@@ -71,8 +80,8 @@ function Radar() {
   const markAllSeen = useMutation(api.hackathons.markAllSeen);
   const scanNow = useAction(api.scrape.scanNow);
   const now = useNow(1000);
-  const [scanning, setScanning] = useState(false);
-  const [actions, setActions] = useState(0);
+  // Set while this visitor's own "Scan now" press is in flight.
+  const [pressedAt, setPressedAt] = useState<number | null>(null);
   const [filters, setFilterState] = useState<FilterState>(NO_FILTERS);
   const [sort, setSortState] = useState<SortId>("fit");
   const [limit, setLimit] = useState(PAGE);
@@ -144,6 +153,14 @@ function Radar() {
     };
   }, [matches]);
   const lastScan = status?.runs.find((r) => r.status === "ok")?.startedAt;
+  // A scan is in progress when this visitor pressed the button, or when the
+  // run log shows one reporting in (a scheduled scan, or another visitor's).
+  const feed = useMemo(
+    () => (status && now ? scanFeed(status.runs, now) : undefined),
+    [status, now],
+  );
+  const pressed = pressedAt !== null;
+  const scanning = pressed || Boolean(feed?.active);
   const notify = useGreatFitNotifications(matches, newIds);
 
   const closest = useMemo(() => {
@@ -213,24 +230,71 @@ function Radar() {
     );
   }, [matches, toast]);
 
+  // Learned taste: while a reaction is on its way through Supermemory the
+  // page says so; when the new scores land, the cards that moved say by how
+  // much, and a toast points at the biggest mover.
+  const taste = useTaste(now);
+  const names = useMemo(
+    () =>
+      new Map(
+        [...(matches ?? []), ...(other ?? [])].map((h) => [h._id, h.name]),
+      ),
+    [matches, other],
+  );
+  const tastePhaseNow = taste.phase;
+  const tasteDeltas = useMemo(
+    () =>
+      new Map(
+        tastePhaseNow?.phase === "updated"
+          ? tastePhaseNow.changes.map((c) => [c.hackathonId, c.delta])
+          : [],
+      ),
+    [tastePhaseNow],
+  );
+  const seenRefresh = useRef<number | null | undefined>(undefined);
+  const tasteStatus = taste.status;
+  useEffect(() => {
+    if (!tasteStatus) return;
+    const first = seenRefresh.current === undefined;
+    if (seenRefresh.current === tasteStatus.refreshedAt) return;
+    seenRefresh.current = tasteStatus.refreshedAt;
+    // An update from before this visit is not news.
+    if (first) return;
+    const top = tasteStatus.changes.find((c) => names.has(c.hackathonId));
+    if (!top) return;
+    toast({
+      key: "taste",
+      tone: "taste",
+      label: "Taste updated · tap to view",
+      text: `${moved(tasteStatus.changes.length)}. ${names.get(top.hackathonId)}: ${signed(top.delta)}.`,
+      onOpen: () => locateRef.current(top.hackathonId),
+      ms: 8000,
+    });
+  }, [tasteStatus, names, toast]);
+
   const runScan = async () => {
-    setScanning(true);
+    setPressedAt(Date.now());
     try {
       const r = await scanNow({});
-      toast(
-        r.started
-          ? {
-              key: "scan",
-              label: "Scan complete",
-              text: "Anything new is marked on the radar and in your matches.",
-            }
-          : {
-              key: "scan",
-              tone: "neutral",
-              label: "Scan skipped",
-              text: r.reason ?? "Try again in a few minutes.",
-            },
-      );
+      if (r.started) {
+        toast({
+          key: "scan",
+          label: "Scan complete",
+          text: "Anything new is marked on the radar and in your matches.",
+        });
+      } else {
+        // Not an error: the data is fresh, or a scan is already under way.
+        const { state, lastScanAt, retryAt } = r;
+        const notice =
+          state && state !== "started" && lastScanAt && retryAt
+            ? scanNotice({ state, lastScanAt, retryAt }, Date.now())
+            : { label: "Already fresh", text: r.reason ?? "" };
+        toast({
+          key: "scan",
+          tone: state === "running" ? "sky" : "signal",
+          ...notice,
+        });
+      }
     } catch (e) {
       toast({
         key: "scan",
@@ -239,7 +303,7 @@ function Radar() {
         text: e instanceof Error ? e.message : "Try again in a moment.",
       });
     } finally {
-      setScanning(false);
+      setPressedAt(null);
     }
   };
 
@@ -326,7 +390,7 @@ function Radar() {
           </h1>
           <p className="mt-4 max-w-xl text-base text-zinc-300 sm:text-lg">
             {stats && stats.open > 0
-              ? `Out of ${stats.open} open hackathons`
+              ? `Out of ${stats.open} open ${stats.open === 1 ? "hackathon" : "hackathons"}`
               : "Every open hackathon"}{" "}
             from Devpost, MLH, Luma, Devfolio, DoraHacks and lablab.ai, ranked
             for you with every point explained. It learns your taste as you go.
@@ -335,7 +399,7 @@ function Radar() {
           <div className="mt-6 flex flex-wrap items-center gap-2.5">
             <button
               type="button"
-              disabled={scanning}
+              disabled={pressed}
               aria-busy={scanning}
               onClick={runScan}
               className="btn btn-signal btn-lg min-w-[10.25rem] text-sm shadow-[0_0_30px_-6px_rgba(92,255,176,0.7)] hover:shadow-[0_0_40px_-4px_rgba(92,255,176,0.9)] disabled:opacity-80 md:max-lg:min-w-[9.75rem] md:max-lg:px-4"
@@ -352,6 +416,7 @@ function Radar() {
               SEE MATCHES
             </a>
           </div>
+          <ScanTicker feed={feed} now={now} pressedAt={pressedAt} />
         </div>
 
         <div className="min-w-0 self-center [grid-area:scope]">
@@ -433,7 +498,7 @@ function Radar() {
             ))}
           </nav>
 
-          <Filters value={filters} onChange={setFilters} />
+          <Filters value={filters} onChange={setFilters} country={country} />
           <ResultsBar
             loading={sorted === undefined}
             shown={visible?.length ?? 0}
@@ -486,6 +551,13 @@ function Radar() {
             </div>
           )}
 
+          <TasteStrip
+            phase={taste.phase}
+            now={now}
+            names={names}
+            onLocate={locate}
+          />
+
           {visible === undefined || sorted === undefined ? (
             <div aria-busy aria-label="Loading hackathons" className={GRID}>
               {Array.from({ length: 4 }).map((_, i) => (
@@ -509,7 +581,7 @@ function Radar() {
             ) : (
               <EmptyState
                 view={view}
-                scanning={scanning}
+                scanning={pressed}
                 onScan={runScan}
                 onMatches={() => setView("matches")}
               />
@@ -522,13 +594,20 @@ function Radar() {
                     key={h._id}
                     id={`card-${h._id}`}
                     className="scroll-mt-16 rounded-md"
-                    onClickCapture={() => setActions((n) => n + 1)}
                   >
                     <HackathonCard
                       h={h}
                       isNew={newIds.has(h._id)}
                       now={now}
                       index={i}
+                      learning={
+                        taste.phase?.phase === "learning" &&
+                        taste.phase.pending.hackathonId === h._id
+                          ? taste.phase.pending.kind
+                          : undefined
+                      }
+                      tasteDelta={tasteDeltas.get(h._id)}
+                      country={country ?? ANYWHERE}
                     />
                   </div>
                 ))}
@@ -564,7 +643,7 @@ function Radar() {
 
         <ControlsDrawer open={controlsOpen} onClose={closeControls}>
           <Preferences />
-          <Learned refreshKey={Math.floor(actions / 3)} />
+          <Learned now={now} />
           <EmailAlerts />
           <CalendarFeed />
           <ScrapeLog now={now} />

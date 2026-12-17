@@ -1,5 +1,5 @@
 import { v } from "convex/values";
-import type { Doc } from "./_generated/dataModel";
+import type { Doc, Id } from "./_generated/dataModel";
 import {
   internalMutation,
   internalQuery,
@@ -11,8 +11,10 @@ import { internal } from "./_generated/api";
 import { canadaEligibility, dedupeKey } from "./lib/normalize";
 import { rankForVisitor } from "./lib/rank";
 import { DEFAULT_PREFERENCES, scoreHackathon } from "./lib/scoring";
+import { citesForgotten, supersededMemories, tasteChanges } from "./lib/taste";
 import { checkVisitorId, visitorIdArg } from "./lib/visitor";
 import { rawListing, rawListingPatch } from "./lib/validators";
+import { notePending, recordRefresh } from "./taste";
 
 const DAY = 24 * 60 * 60 * 1000;
 
@@ -126,10 +128,10 @@ export const act = mutation({
       reason: trimmed,
       createdAt: Date.now(),
     });
-    if (kind !== "clear") {
-      // Teach this visitor's Supermemory space, then refresh their taste.
-      await ctx.scheduler.runAfter(0, internal.memory.remember, { actionId });
-    }
+    // Teach this visitor's Supermemory space (an undo un-teaches it), then
+    // refresh their taste. Until that lands the page shows "learning".
+    await notePending(ctx, visitorId, { actionId, hackathonId: id, name: h.name, kind });
+    await ctx.scheduler.runAfter(0, internal.memory.remember, { actionId });
   },
 });
 
@@ -312,7 +314,10 @@ export const markEnrichFailed = internalMutation({
   },
 });
 
-/** Replace one visitor's learned-taste nudges for the given hackathons. */
+/**
+ * Replace one visitor's learned-taste nudges for the given hackathons, and
+ * record what that changed so the page can show which cards moved.
+ */
 export const setTaste = internalMutation({
   args: {
     visitorId: v.string(),
@@ -323,8 +328,16 @@ export const setTaste = internalMutation({
         reason: v.optional(v.string()),
       }),
     ),
+    // Names of hackathons whose reaction the visitor took back. A nudge that
+    // was not just re-checked and cites one of them no longer has a reason.
+    forgotten: v.optional(v.array(v.string())),
+    // The reaction this refresh was for, and Supermemory's profile after it.
+    actionId: v.optional(v.id("userActions")),
+    learned: v.optional(v.array(v.string())),
   },
-  handler: async (ctx, { visitorId, updates }) => {
+  handler: async (ctx, { visitorId, updates, forgotten, actionId, learned }) => {
+    const before: { id: Id<"hackathons">; boost: number }[] = [];
+    const after: { id: Id<"hackathons">; boost: number }[] = [];
     for (const u of updates) {
       const existing = await ctx.db
         .query("visitorTaste")
@@ -332,14 +345,34 @@ export const setTaste = internalMutation({
           q.eq("visitorId", visitorId).eq("hackathonId", u.id),
         )
         .unique();
+      if (existing) before.push({ id: u.id, boost: existing.boost });
       if (!u.boost || !u.reason) {
         if (existing) await ctx.db.delete(existing._id);
         continue;
       }
+      after.push({ id: u.id, boost: u.boost });
       const row = { visitorId, hackathonId: u.id, boost: u.boost, reason: u.reason };
       if (existing) await ctx.db.replace(existing._id, row);
       else await ctx.db.insert("visitorTaste", row);
     }
+    if (forgotten?.length) {
+      const checked = new Set<string>(updates.map((u) => u.id));
+      const rows = await ctx.db
+        .query("visitorTaste")
+        .withIndex("by_visitor", (q) => q.eq("visitorId", visitorId))
+        .take(1000);
+      for (const row of rows) {
+        if (!checked.has(row.hackathonId) && citesForgotten(row.reason, forgotten)) {
+          before.push({ id: row.hackathonId, boost: row.boost });
+          await ctx.db.delete(row._id);
+        }
+      }
+    }
+    await recordRefresh(ctx, visitorId, {
+      actionId,
+      changes: tasteChanges(before, after),
+      learned,
+    });
   },
 });
 
@@ -398,6 +431,40 @@ export const setActionMemory = internalMutation({
   },
   handler: async (ctx, { actionId, ...rest }) => {
     await ctx.db.patch(actionId, rest);
+  },
+});
+
+/**
+ * Which of this visitor's earlier memories about the same hackathon should be
+ * removed now that `actionId` is their latest word on it (see lib/taste.ts).
+ */
+export const memoriesToReplace = internalQuery({
+  args: { actionId: v.id("userActions") },
+  handler: async (ctx, { actionId }) => {
+    const action = await ctx.db.get(actionId);
+    if (!action?.visitorId) return { forget: [], superseded: false, changedMind: false };
+    const rows = await ctx.db
+      .query("userActions")
+      .withIndex("by_visitor_hackathon", (q) =>
+        q.eq("visitorId", action.visitorId).eq("hackathonId", action.hackathonId),
+      )
+      .order("desc")
+      .take(100);
+    const log = (a: Doc<"userActions">) => ({
+      id: a._id,
+      at: a._creationTime,
+      kind: a.kind,
+      memoryId: a.memoryId,
+      forgottenAt: a.forgottenAt,
+    });
+    return supersededMemories(rows.map(log), log(action));
+  },
+});
+
+export const markForgotten = internalMutation({
+  args: { actionIds: v.array(v.id("userActions")) },
+  handler: async (ctx, { actionIds }) => {
+    for (const id of actionIds) await ctx.db.patch(id, { forgottenAt: Date.now() });
   },
 });
 
