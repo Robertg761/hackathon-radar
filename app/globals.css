@@ -403,14 +403,18 @@ button:disabled {
   transform-box: view-box;
 }
 
-/* A blip flares as the beam passes over it, then fades to a dim afterglow. */
-@keyframes blip {
-  0% { opacity: 1; r: var(--r-hot); }
-  12% { opacity: 0.85; }
-  100% { opacity: 0.28; r: var(--r); }
+/* The scope's frame loop (RadarScope.tsx) paints each blip as the beam
+   crosses it. While it runs, a blip the beam has not found yet stays dark.
+   With motion off the loop never starts and every blip is simply visible. */
+.scope[data-live] .blip-g {
+  opacity: 0;
+  pointer-events: none;
 }
-.blip {
-  animation: blip var(--sweep-period, 6s) linear infinite;
+.scope[data-live] .blip-ring {
+  opacity: 0;
+}
+.blip-ring {
+  opacity: 0.7;
 }
 
 @keyframes ripple {
@@ -534,7 +538,7 @@ button:disabled {
   html {
     scroll-behavior: auto;
   }
-  .sweep, .blip, .ripple, .ping-soft, .scan-line, .card-in, .locate,
+  .sweep, .ripple, .ping-soft, .scan-line, .card-in, .locate,
   .count-flash, .taste-flash, .pop, .reveal, .toast-in, .toast-timer, .skeleton {
     animation: none !important;
   }
