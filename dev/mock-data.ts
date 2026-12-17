@@ -1,5 +1,6 @@
 // Sample data for the UI preview (npm run dev:mock). Names, sites, deadlines and
 // prizes are copied from real listings the radar found on 2026-12-16.
+import type { EligibilityEvidence } from "../convex/lib/eligibilityEvidence";
 import { canadaEligibility } from "../convex/lib/normalize";
 import { DEFAULT_PREFERENCES, scoreHackathon } from "../convex/lib/scoring";
 
@@ -17,6 +18,8 @@ type Row = [
     regions: string[];
     excluded: string[];
     notes: string;
+    url: string;
+    evidence: EligibilityEvidence;
     themes: string[];
     tagline: string;
     taste: [number, string];
@@ -103,6 +106,12 @@ const ROWS: Row[] = [
       open: "no",
       free: "no",
       platform: "Twilio",
+      url: "https://twilio.devpost.com/",
+      evidence: {
+        text: "Above legal age of majority in country of residence\nAll countries/territories, excluding standard exceptions",
+        url: "https://twilio.devpost.com/",
+      },
+      // Country remains an estimate; the full rules have local exclusions.
       regions: ["United States", "Canada"],
       themes: ["Voice", "AI"],
       taste: [-8, "Similar to sponsor-locked ones you dismissed"],
@@ -149,23 +158,38 @@ const ROWS: Row[] = [
     {
       open: "no",
       platform: "JetBrains",
-      regions: ["North America", "Europe"],
+      excluded: ["Brazil", "Quebec", "Russia", "Crimea", "Cuba", "Iran", "North Korea"],
+      url: "https://cloud9.devpost.com/",
+      evidence: {
+        text: "Individuals who are at least the age of majority where they reside as of the time of entry (“Eligible Individuals”);",
+        url: "https://cloud9.devpost.com/rules",
+      },
       themes: ["Games", "Esports"],
     },
   ],
   [
-    "Winter of Code 6.0",
-    "devfolio",
+    "Sample Hackathon (demo only)",
+    "demo",
     "2027-01-10T00:00",
     "online",
     null,
+    { regions: [], tagline: "Example with no published organizer eligibility wording." },
+  ],
+  [
+    "CODERAVE 2.0",
+    "devfolio",
+    "2027-01-15T18:29",
+    "online",
+    null,
     {
-      regions: [],
-      notes: "Open to students in India.",
-      themes: ["Open source"],
+      regions: ["India"],
+      url: "https://coderave-2.devfolio.co/",
+      evidence: {
+        text: "Open to eligible student teams from colleges and universities across India.",
+        url: "https://coderave-2.devfolio.co/",
+      },
     },
   ],
-  ["CODERAVE 2.0", "devfolio", "2027-01-01T00:00", "online", null, {}],
   [
     "Ultimate AI Game Hackathon",
     "starfield",
@@ -208,6 +232,12 @@ const ROWS: Row[] = [
       open: "no",
       free: "no",
       platform: "Atlassian Forge",
+      excluded: ["Brazil", "Quebec", "Russia", "Belarus", "Crimea", "Cuba", "Iran", "North Korea", "Syria", "Sudan", "Myanmar"],
+      url: "https://codegeist2026.devpost.com/",
+      evidence: {
+        text: "Individuals who are at least the age of majority where they reside as of the time of entry (“Eligible Individuals”);",
+        url: "https://codegeist2026.devpost.com/rules",
+      },
       themes: ["Atlassian"],
     },
   ],
@@ -225,11 +255,13 @@ export const hackathons = ROWS.map(
       regionsAllowed: regionsAllowed?.length ? regionsAllowed : undefined,
       regionsExcluded: o.excluded,
       eligibilityNotes: o.notes,
+      eligibilityEvidence: o.evidence,
       location: o.loc,
       canadaEligible: canadaEligibility({
         regionsAllowed,
         regionsExcluded: o.excluded,
         notes: o.notes,
+        rules: o.evidence?.text,
       }),
       openEnded: (o.open ?? "unknown") as "yes" | "no" | "unknown",
       freeStack: (o.free ?? "unknown") as "yes" | "no" | "unknown",
@@ -246,9 +278,9 @@ export const hackathons = ROWS.map(
       _creationTime: 0,
       dedupeKey: `k${i}`,
       name,
-      url: "#",
+      url: o.url ?? "#",
       tagline: o.tagline,
-      sources: sites.split("+").map((site) => ({ site, url: "#" })),
+      sources: sites.split("+").map((site) => ({ site, url: o.url ?? "#" })),
       prizeSummary: prize ? `$${prize.toLocaleString()} in prizes` : undefined,
       themes: o.themes ?? [],
       firstSeenAt: o.isNew ? NOW - 3_600_000 : NOW - 5 * 86_400_000,

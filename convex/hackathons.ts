@@ -1,3 +1,4 @@
+import { rankPublicStatusMatches } from "./lib/publicStatus";
 import { v } from "convex/values";
 import type { Doc, Id } from "./_generated/dataModel";
 import {
@@ -8,6 +9,7 @@ import {
   type MutationCtx,
 } from "./_generated/server";
 import { internal } from "./_generated/api";
+import { eligibilityForVisitor, type StoredEligibilityFields } from "./lib/eligibility";
 import { canadaEligibility, dedupeKey } from "./lib/normalize";
 import { rankForVisitor } from "./lib/rank";
 import { DEFAULT_PREFERENCES, scoreHackathon } from "./lib/scoring";
@@ -157,15 +159,12 @@ async function rescore(ctx: MutationCtx, h: Doc<"hackathons">) {
   await ctx.db.patch(h._id, { score, scoreReasons: reasons });
 }
 
-function eligibility(h: {
-  regionsAllowed?: string[];
-  regionsExcluded?: string[];
-  eligibilityNotes?: string;
-}) {
+function eligibility(h: StoredEligibilityFields) {
   return canadaEligibility({
     regionsAllowed: h.regionsAllowed,
     regionsExcluded: h.regionsExcluded,
     notes: h.eligibilityNotes,
+    rules: h.eligibilityEvidence?.text,
   });
 }
 
@@ -382,8 +381,9 @@ export const rescoreAll = internalMutation({
   handler: async (ctx) => {
     const now = Date.now();
     for await (const h of ctx.db.query("hackathons")) {
-      const { score, reasons } = scoreHackathon(h, DEFAULT_PREFERENCES, now);
-      await ctx.db.patch(h._id, { score, scoreReasons: reasons });
+      const canadaEligible = eligibilityForVisitor(h, "Canada");
+      const { score, reasons } = scoreHackathon({ ...h, eligible: canadaEligible }, DEFAULT_PREFERENCES, now);
+      await ctx.db.patch(h._id, { canadaEligible, score, scoreReasons: reasons });
     }
   },
 });
@@ -473,7 +473,7 @@ export const baselineTop = internalQuery({
   args: {},
   handler: async (ctx) => {
     const now = Date.now();
-    const rows = await ctx.db.query("hackathons").withIndex("by_score").order("desc").take(300);
-    return rows.filter((h) => h.deadlineAt === undefined || h.deadlineAt > now);
+    const rows = await ctx.db.query("hackathons").withIndex("by_firstSeenAt").order("desc").take(300);
+    return rankPublicStatusMatches(rows, now);
   },
 });

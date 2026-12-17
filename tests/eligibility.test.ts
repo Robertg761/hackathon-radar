@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { COUNTRIES } from "../convex/lib/countries";
 import {
+  canadaEligibilityCaveat,
   countryOfLocation,
   eligibilityFor,
   eligibilityForVisitor,
@@ -8,8 +9,7 @@ import {
 } from "../convex/lib/eligibility";
 import { canadaEligibility, type TriState } from "../convex/lib/normalize";
 
-// The Canada-only function exactly as it was before countries could be
-// chosen. The general function must agree with it on every input.
+// The original Canada-only function. Keep unrelated outcomes unchanged.
 const CANADA = /\b(canada|canadian|ca residents?)\b/i;
 const WORLDWIDE =
   /\b(worldwide|global(ly)?|all countries|anywhere|international|open to (all|everyone))\b/i;
@@ -49,13 +49,9 @@ const LISTS: (string[] | undefined)[] = [
   ["North America", "Europe"],
   ["EU"],
   ["European Union", "UK"],
-  ["Quebec", "Cuba"],
-  ["Province of Quebec"],
   ["Brazil", "Italy"],
   ["India"],
   ["South Africa"],
-  ["Worldwide except Canada"],
-  ["All countries except Brazil and Quebec"],
   ["Canadian residents"],
   ["Asia", "Africa"],
   ["International"],
@@ -70,9 +66,6 @@ const NOTES: (string | undefined)[] = [
   "Open worldwide",
   "Open to everyone, anywhere",
   "Open to residents of Canada and the United States",
-  "Not open to residents of Canada",
-  "Canadian residents (excluding Quebec) may enter",
-  "Open to all except residents of Quebec",
   "EU residents only",
   "Only open to residents of India",
   "North America only",
@@ -81,7 +74,6 @@ const NOTES: (string | undefined)[] = [
   "Open globally, void where prohibited",
   "South Africa residents only",
   "CA residents welcome",
-  "International teams welcome; ineligible in Canada",
 ];
 
 const CASES: EligibilityInput[] = [];
@@ -89,7 +81,7 @@ for (const regionsAllowed of LISTS)
   for (const regionsExcluded of LISTS)
     for (const notes of NOTES) CASES.push({ regionsAllowed, regionsExcluded, notes });
 
-describe("canadaEligibility is unchanged", () => {
+describe("Canada eligibility outside explicit geographic exceptions", () => {
   it(`agrees with the original Canada-only function on ${CASES.length} inputs`, () => {
     const seen = new Set<TriState>();
     for (const input of CASES) {
@@ -109,12 +101,68 @@ describe("canadaEligibility is unchanged", () => {
     }
   });
 
-  it("uses the answer stored on the listing for a visitor in Canada", () => {
-    // Even when the stored answer and the region lists disagree.
+  it("preserves the cached Canada answer when there is no recognized explicit exception", () => {
     const h = { canadaEligible: "yes" as const, regionsAllowed: ["United States"] };
     expect(eligibilityForVisitor(h, "Canada")).toBe("yes");
     expect(eligibilityForVisitor(h, "United States")).toBe("yes");
     expect(eligibilityForVisitor(h, "India")).toBe("no");
+  });
+});
+
+describe("Canada and Quebec exclusions", () => {
+  it.each([
+    { regionsExcluded: ["Quebec", "Cuba"], regionsAllowed: ["Worldwide"] },
+    { regionsExcluded: ["Province of Québec (Canada)"] },
+    { regionsExcluded: ["Québec, Canada"] },
+    { regionsExcluded: ["CA-QC"] },
+    { regionsAllowed: ["All countries except Brazil and Quebec"] },
+    { notes: "Canadian residents (excluding Quebec) may enter" },
+    { notes: "Open to all except residents of Québec (Canada)" },
+    { notes: "Open worldwide. Quebec residents are ineligible." },
+    { rules: "Residents of a territory where local law prohibits entry (including, but not limited to, Brazil, Quebec, and jurisdictions sanctioned by the U.S. Treasury) may not participate." },
+  ])("uses an unknown country verdict plus a caveat for %j", (input: EligibilityInput) => {
+    expect(canadaEligibility(input)).toBe("unknown");
+    for (const canadaEligible of ["yes", "no", "unknown"] as const) {
+      const h = {
+        regionsAllowed: input.regionsAllowed,
+        regionsExcluded: input.regionsExcluded,
+        eligibilityNotes: input.notes,
+        eligibilityEvidence: input.rules ? { text: input.rules, url: "https://example.org/rules" } : undefined,
+        canadaEligible,
+      };
+      expect(eligibilityForVisitor(h, "Canada")).toBe("unknown");
+      expect(canadaEligibilityCaveat(h)).toBe("Province restriction: Quebec excluded");
+    }
+  });
+
+  it.each([
+    { regionsExcluded: ["Canada", "Quebec"], regionsAllowed: ["Worldwide"] },
+    { regionsExcluded: ["Quebec"], regionsAllowed: ["United States"] },
+    { regionsExcluded: ["Quebec"], notes: "US residents only" },
+    { regionsAllowed: ["Worldwide"], regionsExcluded: ["Quebec"], notes: "US residents only" },
+    { regionsAllowed: ["Worldwide except Canada"] },
+    { notes: "Not open to residents of Canada." },
+  ])("keeps genuine Canadian disqualification ahead of a Quebec caveat for %j", (input: EligibilityInput) => {
+    const h = { regionsAllowed: input.regionsAllowed, regionsExcluded: input.regionsExcluded, eligibilityNotes: input.notes, canadaEligible: "yes" as const };
+    expect(canadaEligibility(input)).toBe("no");
+    expect(eligibilityForVisitor(h, "Canada")).toBe("no");
+    expect(canadaEligibilityCaveat(h)).toBeUndefined();
+  });
+
+  it("does not infer a restriction from a location mention", () => {
+    const h = { canadaEligible: "yes" as const, regionsAllowed: ["Worldwide"], eligibilityNotes: "Organized in Québec, Canada." };
+    expect(eligibilityForVisitor(h, "Canada")).toBe("yes");
+    expect(canadaEligibilityCaveat(h)).toBeUndefined();
+  });
+
+  it.each([
+    "Not open to residents outside Canada.",
+    "The following countries are excluded, except Canada.",
+    "Not open to residents of those areas except Canada.",
+  ])("does not infer a country exclusion from %s", (eligibilityNotes) => {
+    const h = { canadaEligible: "yes" as const, eligibilityNotes };
+    expect(eligibilityForVisitor(h, "Canada")).toBe("yes");
+    expect(canadaEligibilityCaveat(h)).toBeUndefined();
   });
 });
 

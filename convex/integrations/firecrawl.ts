@@ -3,6 +3,7 @@
 // Used from Node actions in ../scrape.ts.
 
 import Firecrawl from "@mendable/firecrawl-js";
+import { eligibilitySourceUrl } from "../lib/eligibilityEvidence";
 
 /** Credits Firecrawl bills per page: 1 base + 4 for LLM JSON extraction. */
 export const CREDITS_PER_JSON_SCRAPE = 5;
@@ -29,7 +30,7 @@ export function firecrawlConfigured() {
 export async function scrapeJson(
   url: string,
   opts: { schema: Record<string, unknown>; prompt: string; waitFor?: number; timeout?: number },
-): Promise<{ json: unknown; markdown: string }> {
+): Promise<{ json: unknown; markdown: string; sourceUrl?: string }> {
   const doc = await getClient().scrape(url, {
     formats: ["markdown", { type: "json", schema: opts.schema, prompt: opts.prompt }],
     onlyMainContent: true,
@@ -39,5 +40,14 @@ export async function scrapeJson(
     maxAge: 60 * 60 * 1000,
     timeout: opts.timeout ?? 60_000,
   });
-  return { json: doc.json ?? null, markdown: doc.markdown ?? "" };
+  const status = doc.metadata?.statusCode;
+  const requested = eligibilitySourceUrl(url);
+  const reported = doc.metadata?.url ?? doc.metadata?.sourceURL;
+  const captured = reported ? eligibilitySourceUrl(reported) : requested;
+  // Don't attribute a redirected page to an unrelated organizer.
+  const sameHost = requested && captured && new URL(requested).hostname === new URL(captured).hostname;
+  const sourceUrl = sameHost && !doc.metadata?.error && (status === undefined || (status >= 200 && status < 300))
+    ? captured
+    : undefined;
+  return { json: doc.json ?? null, markdown: doc.markdown ?? "", sourceUrl };
 }

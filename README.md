@@ -23,6 +23,8 @@ Built for [Build Break](https://buildbreak.sh) by a self-taught developer.
 
 1. **Open the site.** Listings from Devpost, MLH, Luma, Devfolio, DoraHacks and lablab.ai have already been scraped by [Firecrawl](https://firecrawl.dev), cleaned into one record, deduped across sites, and ranked for fit.
 2. **Read the verdict** on any card ("Great fit: online, $25k in prizes, open to your country. But must build on X."), then tap **Why this score**. Every point is explained: online (+25), open to your country (+15), locked to a sponsor's platform (−35), $25k in prizes (+24), 18 days to build (+10).
+   Each card separates Radar's country estimate from any exact organizer excerpt found in the scraped detail page. Follow the source link for the complete rules. Listings without stored evidence say so; ranking and scraping frequency are unchanged.
+
 3. **Like one, or dismiss one with a reason** ("Locked to a sponsor platform"). [Supermemory](https://supermemory.ai) stores it in *your own* memory space. The card shows "Learning" straight away. When the new scores land, usually within a minute, the page shows which matches moved and by how much ("+8 from your likes"), each card says why ("Similar to one you liked"), and "What Radar has learned" updates on its own. Undo takes the memory back out.
 4. **Leave it open.** [Convex](https://convex.dev) crons keep scraping, and live queries push new matches onto the page with a **New** badge. No refresh needed.
 
@@ -45,7 +47,7 @@ Built for [Build Break](https://buildbreak.sh) by a self-taught developer.
 - **Per-listing actions.** Like, dismiss with a reason, mark entered, open the source, and a live countdown to the deadline.
 - **Alerts.** Opt in to browser notifications for new great fits while the tab is open, or to a daily email digest (sent with [Resend](https://resend.com)) of new great fits ranked your way, with one-click unsubscribe. Subscribing sends a welcome email with your current great fits right away.
 - **Deadline calendar.** Add any deadline to your calendar from its card, or subscribe to a private feed (Google, Apple or Outlook) of everything you've liked or entered, with a reminder a day before. The feed is a Convex HTTP route, so it updates on its own.
-- **Works from your country.** Pick your country (it starts from your browser's time zone) and every listing's eligibility rules are checked for it: allowed and excluded regions, "US only", "EU residents", worldwide and so on.
+- **Works from your country.** Pick your country (it starts from your browser's time zone) and every listing's eligibility rules are checked for it: allowed and excluded regions, "US only", "EU residents", worldwide and so on. For Canada, a Quebec exclusion shows a province caveat. The “Open to Canada” filter still only shows confirmed estimates.
 - **Watch a scan happen.** Press **Scan now** and each source reports in live ("Devpost: 24 found, 2 new"). If the data is already fresh, it says so instead of spending scrape credits.
 - **Find things fast.** A first-visit walkthrough, a stats strip, search, and quick filters (online, open to your country, $1k+ prizes, 7+ days left).
 

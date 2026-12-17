@@ -107,20 +107,16 @@ export type TriState = "yes" | "no" | "unknown";
 
 /**
  * Decide whether someone in Canada can enter, from allowed / excluded region
- * lists plus any free-text eligibility notes. This is what is stored on each
- * listing as `canadaEligible`; other countries are answered at read time by
- * the same function (see ./eligibility.ts).
+ * lists, free-text notes, and verified rules wording. This is what is stored
+ * as `canadaEligible`; explicit restrictions are also checked at read time.
  */
 export function canadaEligibility(input: {
   regionsAllowed?: string[];
   regionsExcluded?: string[];
   notes?: string;
+  rules?: string;
 }): TriState {
-  return eligibilityFor("Canada", {
-    regionsAllowed: input.regionsAllowed,
-    regionsExcluded: input.regionsExcluded,
-    notes: input.notes,
-  });
+  return eligibilityFor("Canada", input);
 }
 
 /** Cheap stable hash for cache keys (FNV-1a, hex). */

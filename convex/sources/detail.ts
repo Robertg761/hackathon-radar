@@ -1,11 +1,12 @@
 // Detail-page enrichment: one schema for every site's hackathon page, used to
 // fill in eligibility, platform lock-in, stack cost and team rules.
 
+import { verifyEligibilityExcerpt, type EligibilityEvidence } from "../lib/eligibilityEvidence";
 import { parseDate, parseFormat, parsePrizeUsd, type TriState } from "../lib/normalize";
 import type { RawListing } from "./types";
 
 export const DETAIL_PROMPT =
-  "Read this hackathon's page and rules. Report who can enter (allowed and excluded countries/regions, minimum age), whether entrants must build on a specific sponsor product or platform (versus any stack with an optional theme), whether the required tools cost money, solo/team rules, online vs in person, dates as ISO 8601, and the total prize pool text including currency.";
+  "Read this hackathon's page and rules. Report who can enter (allowed and excluded countries/regions, minimum age), whether entrants must build on a specific sponsor product or platform (versus any stack with an optional theme), whether the required tools cost money, solo/team rules, online vs in person, dates as ISO 8601, and the total prize pool text including currency. Preserve the scope of a geographic exclusion: list the named province or state, not its country, unless the country itself is excluded. For eligibilityExcerpt, copy short consecutive full lines (or a whole paragraph) that state eligibility exactly as written on this page. Prefer age, geographic exclusions and other participation limits. Keep the original words, capitalization and punctuation, even if they are unusual. Do not summarize, combine non-consecutive lines, use ellipses, or infer missing rules. Omit if there is no clear organizer eligibility wording of 400 characters or less.";
 
 export const DETAIL_SCHEMA = {
   type: "object",
@@ -30,6 +31,10 @@ export const DETAIL_SCHEMA = {
     regionsAllowed: { type: "array", items: { type: "string" } },
     regionsExcluded: { type: "array", items: { type: "string" } },
     eligibilityNotes: { type: "string", description: "Short eligibility summary" },
+    eligibilityExcerpt: {
+      type: "string",
+      description: "Verbatim eligibility wording on this page, copied from consecutive full lines without bullet markers, at most 400 characters. Omit if unavailable.",
+    },
   },
 } as const;
 
@@ -50,16 +55,21 @@ type DetailJson = {
   regionsAllowed?: string[];
   regionsExcluded?: string[];
   eligibilityNotes?: string;
+  eligibilityExcerpt?: unknown;
 };
 
 const tri = (b: boolean | undefined): TriState =>
   b === undefined || b === null ? "unknown" : b ? "yes" : "no";
 
 /** Fields from a detail page. Only defined values overwrite listing data. */
-export function parseDetail(json: unknown): Partial<RawListing> {
+export function parseDetail(
+  json: unknown,
+  markdown = "",
+  sourceUrl?: string,
+): Partial<RawListing> & { eligibilityEvidence?: EligibilityEvidence } {
   const d = (json ?? {}) as DetailJson;
   const platform = d.requiredPlatform?.trim();
-  const out: Partial<RawListing> = {
+  const out: Partial<RawListing> & { eligibilityEvidence?: EligibilityEvidence } = {
     organizer: d.organizer?.trim() || undefined,
     tagline: d.tagline?.trim() || undefined,
     location: d.location?.trim() || undefined,
@@ -78,6 +88,7 @@ export function parseDetail(json: unknown): Partial<RawListing> {
     regionsAllowed: d.regionsAllowed?.filter(Boolean),
     regionsExcluded: d.regionsExcluded?.filter(Boolean),
     eligibilityNotes: d.eligibilityNotes?.trim() || undefined,
+    eligibilityEvidence: verifyEligibilityExcerpt(d.eligibilityExcerpt, markdown, sourceUrl),
   };
   return Object.fromEntries(Object.entries(out).filter(([, v]) => v !== undefined));
 }

@@ -40,8 +40,7 @@ export async function rankForVisitor(ctx: QueryCtx, visitorId: string, now: numb
     );
     return {
       ...h,
-      // Whether this visitor can enter from their country. `canadaEligible`
-      // stays the stored answer for Canada.
+      // The effective country verdict, which can supersede the stored cache.
       eligible,
       score,
       scoreReasons: reasons,

@@ -7,7 +7,7 @@ import type { Doc } from "@/convex/_generated/dataModel";
 import { fitLevel, fitSummary } from "@/convex/lib/fit";
 import { buildIcs } from "@/convex/lib/ics";
 import { tasteDeltaLabel, type ReactionKind } from "@/convex/lib/taste";
-import { cardTags, siteLabel, type TagTone } from "@/lib/cards";
+import { cardEligibility, cardTags, siteLabel, type TagTone } from "@/lib/cards";
 import { countdown, shortDate } from "./hooks";
 import {
   ArrowOutIcon,
@@ -22,7 +22,7 @@ import { useToast } from "./Toasts";
 import { useVisitorId } from "./visitor";
 
 const QUICK_REASONS = [
-  "Locked to a sponsor platform",
+  "Requires a platform I don’t have",
   "Prize too small",
   "Not my kind of theme",
   "Not enough time",
@@ -154,7 +154,8 @@ export function HackathonCard({
     });
   };
 
-  const tags = cardTags(h, 3, country);
+  const tags = cardTags(h);
+  const eligibility = cardEligibility(h, country);
   const sites = [...new Set(h.sources.map((s) => s.site))];
   const fit = fitSummary(h.score, h.scoreReasons);
   const color = LEVEL_COLOR[fit.level];
@@ -320,6 +321,36 @@ export function HackathonCard({
             {h.tagline}
           </p>
         )}
+
+        <div className="mt-3 rounded-md border border-line bg-ink/35 px-3 py-2.5">
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+            <span className="hud text-mute">Country estimate</span>
+            <span className={"tag " + TAG_TONE[eligibility.tone]}>
+              {eligibility.label}
+            </span>
+          </div>
+          {eligibility.excerpt ? (
+            <blockquote className="mt-2 border-l border-edge pl-2.5 text-xs leading-relaxed wrap-anywhere text-zinc-200">
+              <p className="font-medium text-mute">Organizer excerpt</p>
+              <p className="whitespace-pre-line">{eligibility.excerpt}</p>
+            </blockquote>
+          ) : (
+            <p className="mt-1.5 text-xs leading-relaxed text-mute">
+              No verified organizer wording yet.
+            </p>
+          )}
+          {eligibility.link && (
+            <a
+              href={eligibility.link}
+              target="_blank"
+              rel="noreferrer"
+              className="mt-1.5 inline-flex items-center gap-1 text-xs font-medium text-signal underline underline-offset-2 hover:text-zinc-50"
+            >
+              {eligibility.excerpt ? "Read organizer source" : "Check the event page"}
+              <ArrowOutIcon aria-hidden className="h-3 w-3" />
+            </a>
+          )}
+        </div>
 
         {/* Everything below is pinned to the bottom, so the figures and the
             action row line up across cards in the same row. */}

@@ -3,7 +3,6 @@ import { cardTags, sortRows } from "../lib/cards";
 
 const base = {
   format: "online",
-  canadaEligible: "yes",
   openEnded: "yes",
   themes: [] as string[],
 };
@@ -16,7 +15,6 @@ describe("cardTags", () => {
     }).map((t) => t.label);
     expect(labels).toEqual([
       "Online",
-      "Open to Canada",
       "Open-ended",
       "AI",
       "Web",
@@ -29,7 +27,7 @@ describe("cardTags", () => {
       ...base,
       themes: ["Open", "Virtual", "Games"],
     }).map((t) => t.label);
-    expect(labels).toEqual(["Online", "Open to Canada", "Open-ended", "Games"]);
+    expect(labels).toEqual(["Online", "Open-ended", "Games"]);
   });
 
   it("keeps 'Open' as a theme when the card is not open-ended", () => {
@@ -57,7 +55,6 @@ describe("cardTags", () => {
       ...base,
       format: "in_person",
       location: "Springfield",
-      canadaEligible: "unknown",
       openEnded: "unknown",
     });
     expect(first).toEqual({ label: "In person · Springfield", tone: "bad" });

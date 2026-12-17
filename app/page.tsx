@@ -368,7 +368,9 @@ function Radar() {
               <span className="ping-soft absolute inline-flex h-full w-full rounded-full bg-signal" />
               <span className="relative inline-flex h-2 w-2 rounded-full bg-signal" />
             </span>
-            {scanning
+            {process.env.NEXT_PUBLIC_RADAR_DEMO === "1"
+              ? "Demo data · simulated learning"
+              : scanning
               ? "Scanning sources…"
               : `Live${lastScan && now ? ` · last scan ${timeAgo(lastScan, now)}` : ""}`}
           </p>

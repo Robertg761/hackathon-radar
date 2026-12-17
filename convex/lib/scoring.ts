@@ -2,6 +2,7 @@
 // Every point added or removed comes with a human-readable reason for the UI.
 
 import { notOpenToLabel, openToLabel } from "./countries";
+import { canadaEligibilityCaveat, eligibilityForVisitor, type StoredEligibilityFields } from "./eligibility";
 import type { Format, TriState } from "./normalize";
 
 export type Preferences = {
@@ -23,7 +24,7 @@ export const DEFAULT_PREFERENCES: Preferences & { hideDismissed: boolean } = {
   hideDismissed: true,
 };
 
-export type Scorable = {
+export type Scorable = StoredEligibilityFields & {
   format: Format;
   /** Eligibility stored on the listing, for Canada (the baseline country). */
   canadaEligible: TriState;
@@ -66,10 +67,11 @@ export function scoreHackathon(
   }
 
   // Eligibility from the visitor's country.
-  const eligible = h.eligible ?? h.canadaEligible;
+  const inCanada = prefs.country === "Canada";
+  const eligible = h.eligible ?? (inCanada ? eligibilityForVisitor(h, prefs.country) : h.canadaEligible);
   if (eligible === "yes") add(15, openToLabel(prefs.country));
   else if (eligible === "no") add(-100, notOpenToLabel(prefs.country));
-  else add(-5, "Eligibility not confirmed yet");
+  else add(-5, (inCanada && canadaEligibilityCaveat(h)) || "Eligibility not confirmed yet");
 
   // Open-ended vs locked into a sponsor platform.
   if (prefs.avoidPlatformLockIn) {
