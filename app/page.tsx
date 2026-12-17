@@ -265,6 +265,7 @@ function Radar() {
   );
   const scoreDeltas = useScoreDeltas(matches, other, prefs, taste);
   const seenRefresh = useRef<number | null | undefined>(undefined);
+  const pickerOpen = picker.view !== null;
   const tasteStatus = taste.status;
   useEffect(() => {
     if (!tasteStatus) return;
@@ -273,6 +274,8 @@ function Radar() {
     seenRefresh.current = tasteStatus.refreshedAt;
     // An update from before this visit is not news.
     if (first) return;
+    // The picker's own panel announces what its picks changed.
+    if (pickerOpen) return;
     const top = tasteStatus.changes.find((c) => names.has(c.hackathonId));
     if (!top) return;
     toast({
@@ -283,7 +286,7 @@ function Radar() {
       onOpen: () => locateRef.current(top.hackathonId),
       ms: 8000,
     });
-  }, [tasteStatus, names, toast]);
+  }, [tasteStatus, names, toast, pickerOpen]);
 
   const runScan = async () => {
     setPressedAt(Date.now());
