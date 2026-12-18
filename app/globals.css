@@ -481,6 +481,29 @@ button:disabled {
   animation: taste-flash 1.6s ease-out;
 }
 
+/* The card grid (FlipGrid.tsx). Scroll anchoring may hold on to the grid as
+   a whole, so a strip appearing above the list does not push it down the
+   screen; but never to a single card. When the cards re-rank the page stays
+   put and the cards move, rather than the page following one of them. */
+.flip-grid > * {
+  overflow-anchor: none;
+}
+
+/* The note by a card's score ring when a preference change moved the score:
+   arrives with the same flash as the taste note, holds, then fades. The page
+   takes it away afterwards, so with motion off it simply shows and goes. */
+@keyframes score-delta-in {
+  from { opacity: 0; transform: translateY(4px) scale(0.9); box-shadow: 0 0 16px currentColor; }
+}
+@keyframes score-delta-out {
+  to { opacity: 0; }
+}
+.score-delta {
+  animation:
+    score-delta-in 0.45s cubic-bezier(0.2, 0.7, 0.2, 1) both,
+    score-delta-out 0.5s ease-in 3.9s forwards;
+}
+
 /* A pressed action button pops once so the press registers. */
 @keyframes pop {
   0% { transform: scale(1); }
@@ -539,7 +562,8 @@ button:disabled {
     scroll-behavior: auto;
   }
   .sweep, .ripple, .ping-soft, .scan-line, .card-in, .locate,
-  .count-flash, .taste-flash, .pop, .reveal, .toast-in, .toast-timer, .skeleton {
+  .count-flash, .taste-flash, .score-delta, .pop, .reveal, .toast-in, .toast-timer,
+  .skeleton {
     animation: none !important;
   }
   [data-tip]::after {

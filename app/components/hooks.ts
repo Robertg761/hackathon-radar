@@ -1,6 +1,12 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useState,
+  useSyncExternalStore,
+  type AnimationEvent,
+} from "react";
 
 /** Current time, re-rendered every `ms` so countdowns tick. */
 export function useNow(ms = 1000) {
@@ -55,4 +61,64 @@ export function shortDate(t: number | undefined) {
     month: "short",
     day: "numeric",
   });
+}
+
+// Flags remembered in this browser ("has seen the intro"). If storage is
+// unavailable they still hold for the rest of the visit.
+const flagListeners = new Set<() => void>();
+const flagsThisVisit = new Set<string>();
+const subscribeFlags = (l: () => void) => {
+  flagListeners.add(l);
+  return () => {
+    flagListeners.delete(l);
+  };
+};
+function readFlag(key: string) {
+  if (flagsThisVisit.has(key)) return true;
+  try {
+    return localStorage.getItem(key) !== null;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * A yes/no remembered per browser in localStorage: `[value, set]`. The value
+ * is `undefined` in the server prerender and during hydration (the answer is
+ * not known there), then true or false.
+ */
+export function useStoredFlag(key: string) {
+  const value = useSyncExternalStore(
+    subscribeFlags,
+    () => readFlag(key),
+    () => undefined,
+  );
+  const set = useCallback(() => {
+    flagsThisVisit.add(key);
+    try {
+      localStorage.setItem(key, "1");
+    } catch {
+      // Private mode or storage full: remembered for this visit only.
+    }
+    flagListeners.forEach((l) => l());
+  }, [key]);
+  return [value, set] as const;
+}
+
+/**
+ * A CSS entrance animation that plays once. The browser replays a CSS
+ * animation whenever its element is moved in the DOM, which is what a
+ * reorder of the card list does; so the class is dropped as soon as the
+ * animation has ended. Spread the result onto the element.
+ */
+export function useEntrance(className: string) {
+  const [done, setDone] = useState(false);
+  return {
+    entering: !done,
+    className: done ? "" : className,
+    onAnimationEnd: (e: AnimationEvent) => {
+      // Animations of things inside the element bubble up here too.
+      if (e.target === e.currentTarget) setDone(true);
+    },
+  };
 }

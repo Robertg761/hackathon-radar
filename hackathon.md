@@ -13,7 +13,7 @@
 - **Auth:** none
 - **AI models:** none
 - **Started:** 2026-12-15T04:09:52Z
-- **Last updated:** 2026-12-17T16:17:28Z
+- **Last updated:** 2026-12-17T16:20:00Z
 
 ## Partner evidence
 
@@ -148,6 +148,16 @@ about 40 degrees after the beam had passed. Now one frame loop turns the beam an
 paints each blip from the beam's bearing: brightest as it is crossed, fading until
 the next pass, with new arrivals staying dark until the beam first finds them. A fast
 acquisition sweep builds the first picture, then eases to cruise speed (`app/components/RadarScope.tsx`, `lib/radar.ts`, `tests/radar.test.ts`).
+
+### 2026-12-17 - cb58d0d
+Made the first minute count. A first-time visitor is asked to pick 3 hackathons they
+would actually enter; each pick is a normal like, and the panel then reports which
+matches moved. Cards now glide to their new rank when preferences, country, taste or
+sort order change, and a card a preference moved shows by how many points. A burst
+of reactions now ends in one Supermemory taste refresh instead of one each (12
+searches, not 36, for three quick likes). Shared links get a preview image drawn at
+build time, and the site icon is the radar mark. 147 tests
+(`app/components/Picker.tsx`, `lib/picker.ts`, `app/components/FlipGrid.tsx`, `lib/scoreDeltas.ts`, `convex/lib/taste.ts`, `convex/taste.ts`, `convex/memory.ts`, `app/opengraph-image.tsx`, `app/layout.tsx`).
 
 ### 2026-12-17 - a23d2da, c6bed95
 Added organizer wording and a source link to eligibility cards. Firecrawl proposes

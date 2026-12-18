@@ -8,6 +8,7 @@ import { scanNotice } from "@/convex/lib/scan";
 import { signed } from "@/convex/lib/taste";
 import { SORTS, sortRows, type SortId } from "@/lib/cards";
 import { scanFeed } from "@/lib/scanFeed";
+import { FlipGrid } from "./components/FlipGrid";
 import { HackathonCard } from "./components/HackathonCard";
 import {
   CalendarFeed,
@@ -27,8 +28,11 @@ import {
   type FilterState,
 } from "./components/Filters";
 import { Intro, useIntro } from "./components/Intro";
+import { Picker, usePicker } from "./components/Picker";
+import { RadarMark } from "./components/RadarMark";
 import { RadarScope, ScopeLegend } from "./components/RadarScope";
 import { ScanTicker } from "./components/ScanTicker";
+import { useScoreDeltas } from "./components/scoreDeltas";
 import { TasteStrip, moved, useTaste } from "./components/Taste";
 import { BellIcon, SlidersIcon } from "./components/icons";
 import { useGreatFitNotifications } from "./components/notify";
@@ -87,7 +91,6 @@ function Radar() {
   const [limit, setLimit] = useState(PAGE);
   const [controlsOpen, setControlsOpen] = useState(false);
   const closeControls = useCallback(() => setControlsOpen(false), []);
-  const intro = useIntro();
   const status = useQuery(api.scrapeState.status);
 
   // Changing what the list shows starts again from the first page of cards.
@@ -234,6 +237,10 @@ function Radar() {
   // page says so; when the new scores land, the cards that moved say by how
   // much, and a toast points at the biggest mover.
   const taste = useTaste(now);
+  // A first-time visitor is asked to pick three they would enter. While that
+  // prompt is up, "How it works" waits its turn in the same spot.
+  const picker = usePicker({ matches, taste, now });
+  const intro = useIntro(picker.holding);
   const names = useMemo(
     () =>
       new Map(
@@ -251,7 +258,14 @@ function Radar() {
       ),
     [tastePhaseNow],
   );
+  // A preference change says on each card how far it moved that score.
+  const prefs = useQuery(
+    api.preferences.get,
+    visitorId ? { visitorId } : "skip",
+  );
+  const scoreDeltas = useScoreDeltas(matches, other, prefs, taste);
   const seenRefresh = useRef<number | null | undefined>(undefined);
+  const pickerOpen = picker.view !== null;
   const tasteStatus = taste.status;
   useEffect(() => {
     if (!tasteStatus) return;
@@ -260,6 +274,8 @@ function Radar() {
     seenRefresh.current = tasteStatus.refreshedAt;
     // An update from before this visit is not news.
     if (first) return;
+    // The picker's own panel announces what its picks changed.
+    if (pickerOpen) return;
     const top = tasteStatus.changes.find((c) => names.has(c.hackathonId));
     if (!top) return;
     toast({
@@ -270,7 +286,7 @@ function Radar() {
       onOpen: () => locateRef.current(top.hackathonId),
       ms: 8000,
     });
-  }, [tasteStatus, names, toast]);
+  }, [tasteStatus, names, toast, pickerOpen]);
 
   const runScan = async () => {
     setPressedAt(Date.now());
@@ -468,6 +484,13 @@ function Radar() {
       </section>
 
       <Intro open={intro.open} onClose={intro.close} />
+      <Picker
+        picker={picker}
+        taste={taste}
+        now={now}
+        names={names}
+        onLocate={locate}
+      />
 
       <div
         id="matches"
@@ -590,12 +613,19 @@ function Radar() {
             )
           ) : (
             <>
-              <div className={GRID}>
+              {/* Cards glide to their new rank when the order changes. A
+                  different tab is a different list, so it starts afresh. */}
+              <FlipGrid
+                key={view}
+                order={visible.map((h) => h._id).join(" ")}
+                className={GRID}
+              >
                 {visible.map((h, i) => (
                   <div
                     key={h._id}
                     id={`card-${h._id}`}
-                    className="scroll-mt-16 rounded-md"
+                    data-flip={h._id}
+                    className="scroll-mt-16 rounded-md cols2:has-[[data-why]]:z-20"
                   >
                     <HackathonCard
                       h={h}
@@ -609,11 +639,12 @@ function Radar() {
                           : undefined
                       }
                       tasteDelta={tasteDeltas.get(h._id)}
+                      scoreDelta={scoreDeltas.get(h._id)}
                       country={country ?? ANYWHERE}
                     />
                   </div>
                 ))}
-              </div>
+              </FlipGrid>
               {more > 0 && (
                 <div className="mt-5 flex flex-wrap items-center justify-center gap-x-4 gap-y-2">
                   <button
@@ -842,55 +873,5 @@ function EmptyState({
 }
 
 function RadarLogo({ size = 34 }: { size?: number }) {
-  return (
-    <svg
-      width={size}
-      height={size}
-      viewBox="0 0 40 40"
-      aria-hidden
-      className="shrink-0"
-    >
-      <circle
-        cx="20"
-        cy="20"
-        r="18.5"
-        fill="#07110e"
-        stroke="#5cffb0"
-        strokeOpacity="0.5"
-      />
-      <circle
-        cx="20"
-        cy="20"
-        r="12"
-        fill="none"
-        stroke="#5cffb0"
-        strokeOpacity="0.25"
-      />
-      <circle
-        cx="20"
-        cy="20"
-        r="5.5"
-        fill="none"
-        stroke="#5cffb0"
-        strokeOpacity="0.25"
-      />
-      <g className="sweep">
-        <path
-          d="M20 20 L20 1.5 A18.5 18.5 0 0 1 36 11 Z"
-          fill="#5cffb0"
-          fillOpacity="0.35"
-        />
-        <line
-          x1="20"
-          y1="20"
-          x2="36"
-          y2="11"
-          stroke="#5cffb0"
-          strokeWidth="1.2"
-        />
-      </g>
-      <circle cx="27" cy="13" r="2" fill="#5cffb0" />
-      <circle cx="12.5" cy="25" r="1.5" fill="#5cffb0" opacity="0.6" />
-    </svg>
-  );
+  return <RadarMark size={size} sweeping />;
 }

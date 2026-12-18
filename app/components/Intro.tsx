@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
+import { useStoredFlag } from "./hooks";
 
 const KEY = "hackathon-radar-intro-done";
 
@@ -78,16 +79,19 @@ export function Intro({
   );
 }
 
-/** Whether to show the intro: on the first visit, until dismissed. */
-export function useIntro() {
-  const [open, setOpen] = useState(false);
-  useEffect(() => {
-    if (!localStorage.getItem(KEY)) queueMicrotask(() => setOpen(true));
-  }, []);
+/**
+ * Whether to show the intro: on the first visit, until dismissed. `hold`
+ * keeps it from opening by itself while something else has the first-time
+ * visitor's attention (the "pick 3" prompt); the header button still opens it.
+ */
+export function useIntro(hold = false) {
+  const [seen, markSeen] = useStoredFlag(KEY);
+  // Set once the visitor opens it themselves.
+  const [asked, setAsked] = useState(false);
   return {
-    open,
+    open: asked || (seen === false && !hold),
     show: () => {
-      setOpen(true);
+      setAsked(true);
       setTimeout(
         () =>
           document
@@ -97,8 +101,8 @@ export function useIntro() {
       );
     },
     close: () => {
-      localStorage.setItem(KEY, "1");
-      setOpen(false);
+      markSeen();
+      setAsked(false);
     },
   };
 }

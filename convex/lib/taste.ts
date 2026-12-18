@@ -130,3 +130,62 @@ export function tastePhase<Id extends string>(s: TasteStatus<Id>, now: number) {
   }
   return { phase: "idle" as const };
 }
+
+// -------------------------------------------------------------- coalescing
+
+// A taste refresh costs a dozen Supermemory searches, so a burst of reactions
+// should end in one refresh, not one each. The visitor's `pending` marker is
+// always their newest reaction that is still on its way; these three rules
+// say what each step of the pipeline does with it.
+
+/** The marker, as far as coalescing cares. */
+export type PendingRefresh<Id extends string = string> = {
+  actionId: Id;
+  since: number;
+  /** An older reaction's refresh was skipped in favour of this one. */
+  covers?: boolean;
+};
+
+/**
+ * A refresh has come due for reaction `actionId`. If a different, newer
+ * reaction is on its way, its refresh will read everything this one would
+ * have, so this one is skipped and the newer one is marked as covering it.
+ *
+ * - A refresh for no particular reaction always runs.
+ * - A marker older than LEARNING_STALE_MS has stalled: nothing is coming
+ *   from it, so this refresh runs.
+ */
+export function claimRefresh<P extends PendingRefresh>(
+  pending: P | null | undefined,
+  actionId: string | undefined,
+  now: number,
+): { decision: "run" } | { decision: "skip"; pending: P } {
+  if (!actionId || !pending || pending.actionId === actionId) return { decision: "run" };
+  if (now - pending.since >= LEARNING_STALE_MS) return { decision: "run" };
+  return { decision: "skip", pending: { ...pending, covers: true } };
+}
+
+/**
+ * A new reaction replaces `previous` as the pending one. If refreshes were
+ * already skipped in favour of `previous`, the new one inherits that debt.
+ */
+export function supersedePending<P extends PendingRefresh>(
+  previous: PendingRefresh | null | undefined,
+  next: P,
+): P {
+  return previous?.covers ? { ...next, covers: true } : next;
+}
+
+/**
+ * Reaction `actionId` ended without a refresh of its own (nothing changed in
+ * Supermemory, or it failed). Only the pending reaction can end the
+ * "learning" state; and if older refreshes were skipped in its favour, one
+ * refresh is still owed for them.
+ */
+export function settlePending(
+  pending: PendingRefresh | null | undefined,
+  actionId: string,
+): { clear: boolean; refreshOwed: boolean } {
+  if (!pending || pending.actionId !== actionId) return { clear: false, refreshOwed: false };
+  return { clear: true, refreshOwed: pending.covers === true };
+}

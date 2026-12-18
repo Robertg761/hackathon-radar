@@ -3,12 +3,16 @@ import {
   LEARNING_STALE_MS,
   TASTE_FRESH_MS,
   citesForgotten,
+  claimRefresh,
+  settlePending,
   signed,
+  supersedePending,
   supersededMemories,
   tasteChanges,
   tasteDeltaLabel,
   tastePhase,
   type LoggedAction,
+  type PendingRefresh,
 } from "../convex/lib/taste";
 
 const a = (id: string, at: number, kind: LoggedAction["kind"], rest: Partial<LoggedAction> = {}) => ({
@@ -141,5 +145,100 @@ describe("tastePhase", () => {
     expect(tastePhase({ ...idle, failedAt: NOW - 1000, refreshedAt: NOW - 90_000 }, NOW).phase).toBe("failed");
     // A later successful refresh supersedes the failure.
     expect(tastePhase({ ...idle, failedAt: NOW - 90_000, refreshedAt: NOW - 1000 }, NOW).phase).toBe("updated");
+  });
+});
+
+describe("coalescing taste refreshes (a burst of reactions ends in one refresh)", () => {
+  const T = Date.UTC(2026, 11, 17, 12);
+  const pending = (actionId: string, since: number, covers?: boolean): PendingRefresh =>
+    covers ? { actionId, since, covers } : { actionId, since };
+
+  it("runs the refresh of the newest reaction", () => {
+    expect(claimRefresh(pending("a3", T), "a3", T + 8_000)).toEqual({ decision: "run" });
+  });
+
+  it("skips an older reaction's refresh while a newer one is on its way, and marks the newer one as covering it", () => {
+    expect(claimRefresh(pending("a3", T + 4_000), "a1", T + 8_000)).toEqual({
+      decision: "skip",
+      pending: { actionId: "a3", since: T + 4_000, covers: true },
+    });
+  });
+
+  it("runs when nothing is pending: the newer reaction already landed or settled", () => {
+    expect(claimRefresh(null, "a1", T).decision).toBe("run");
+    expect(claimRefresh(undefined, "a1", T).decision).toBe("run");
+  });
+
+  it("always runs a refresh that is for no particular reaction", () => {
+    expect(claimRefresh(pending("a3", T), undefined, T).decision).toBe("run");
+  });
+
+  it("does not wait on a newer reaction that has stalled", () => {
+    const stalled = pending("a3", T);
+    expect(claimRefresh(stalled, "a1", T + LEARNING_STALE_MS - 1).decision).toBe("skip");
+    expect(claimRefresh(stalled, "a1", T + LEARNING_STALE_MS).decision).toBe("run");
+  });
+
+  it("hands the debt on when yet another reaction arrives", () => {
+    expect(supersedePending(pending("a2", T, true), pending("a3", T + 1))).toEqual(
+      pending("a3", T + 1, true),
+    );
+    expect(supersedePending(pending("a2", T), pending("a3", T + 1))).toEqual(pending("a3", T + 1));
+    expect(supersedePending(null, pending("a1", T))).toEqual(pending("a1", T));
+  });
+
+  it("owes one refresh when the covering reaction ends without its own", () => {
+    expect(settlePending(pending("a3", T, true), "a3")).toEqual({ clear: true, refreshOwed: true });
+    expect(settlePending(pending("a3", T), "a3")).toEqual({ clear: true, refreshOwed: false });
+  });
+
+  it("lets only the pending reaction end the learning state", () => {
+    expect(settlePending(pending("a3", T, true), "a1")).toEqual({ clear: false, refreshOwed: false });
+    expect(settlePending(null, "a1")).toEqual({ clear: false, refreshOwed: false });
+  });
+
+  // The whole pipeline in miniature: `act` notes each reaction, each
+  // reaction's refresh comes due in order, and a landed refresh clears the
+  // marker of the reaction it was for (recordRefresh in convex/taste.ts).
+  function burst(ids: string[], outcome: (id: string) => "refresh" | "settle" = () => "refresh") {
+    let marker: PendingRefresh | null = null;
+    let refreshes = 0;
+    const due = (id: string | undefined, at: number) => {
+      const claim = claimRefresh(marker, id, at);
+      if (claim.decision === "skip") {
+        marker = claim.pending;
+        return;
+      }
+      refreshes++;
+      if (!marker || !id || marker.actionId === id) marker = null;
+    };
+    ids.forEach((id, i) => {
+      marker = supersedePending(marker, { actionId: id, since: T + i * 1_000 });
+    });
+    ids.forEach((id, i) => {
+      const at = T + 8_000 + i * 1_000;
+      if (outcome(id) === "refresh") return due(id, at);
+      const { clear, refreshOwed } = settlePending(marker, id);
+      if (clear) marker = null;
+      if (refreshOwed) due(id, at + 10_000);
+    });
+    return { refreshes, learning: marker !== null };
+  }
+
+  it("three quick likes end in one refresh, and the learning state ends", () => {
+    expect(burst(["a1", "a2", "a3"])).toEqual({ refreshes: 1, learning: false });
+  });
+
+  it("a single reaction still gets its refresh", () => {
+    expect(burst(["a1"])).toEqual({ refreshes: 1, learning: false });
+  });
+
+  it("still refreshes for the earlier likes when the last reaction fails", () => {
+    const last = (id: string) => (id === "a3" ? "settle" : "refresh");
+    expect(burst(["a1", "a2", "a3"], last)).toEqual({ refreshes: 1, learning: false });
+  });
+
+  it("does not refresh at all when the only reaction has nothing to learn", () => {
+    expect(burst(["a1"], () => "settle")).toEqual({ refreshes: 0, learning: false });
   });
 });

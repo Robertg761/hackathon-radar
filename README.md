@@ -19,6 +19,10 @@ Built for [Build Break](https://buildbreak.sh) by a self-taught developer.
 
 ## The 30-second tour
 
+0. **Pick three.** A first-time visitor is asked to pick 3 hackathons they would actually enter, from a varied handful. Each pick is a real like, and within moments the list re-ranks around them and says which matches moved.
+
+   ![First visit: pick 3 hackathons you'd actually enter](docs/picker.jpg)
+
 0. **Read the radar.** Every open match is a blip: the closer to the center, the better the fit; clockwise means more time before the deadline. It behaves like a real scope: a blip is painted as the beam crosses it and fades until the next pass, a new arrival appears when the beam first finds it, and clicking one jumps to its card.
 
 1. **Open the site.** Listings from Devpost, MLH, Luma, Devfolio, DoraHacks and lablab.ai have already been scraped by [Firecrawl](https://firecrawl.dev), cleaned into one record, deduped across sites, and ranked for fit.
@@ -49,6 +53,8 @@ Built for [Build Break](https://buildbreak.sh) by a self-taught developer.
 - **Deadline calendar.** Add any deadline to your calendar from its card, or subscribe to a private feed (Google, Apple or Outlook) of everything you've liked or entered, with a reminder a day before. The feed is a Convex HTTP route, so it updates on its own.
 - **Works from your country.** Pick your country (it starts from your browser's time zone) and every listing's eligibility rules are checked for it: allowed and excluded regions, "US only", "EU residents", worldwide and so on. For Canada, a Quebec exclusion shows a province caveat. The “Open to Canada” filter still only shows confirmed estimates.
 - **Watch a scan happen.** Press **Scan now** and each source reports in live ("Devpost: 24 found, 2 new"). If the data is already fresh, it says so instead of spending scrape credits.
+- **Shows its work when the order changes.** Change a preference, your country or the sort order and each card glides to its new rank, with a brief "+25" or "−40" on the score ring for cards a preference moved. A burst of reactions costs one taste refresh, not one each, to stay inside Supermemory's free tier.
+- **Looks right when shared.** Links unfurl with a preview image in the radar style, drawn at build time, and the site icon is the radar mark.
 - **Find things fast.** A first-visit walkthrough, a stats strip, search, and quick filters (online, open to your country, $1k+ prizes, 7+ days left).
 
 ## How it works

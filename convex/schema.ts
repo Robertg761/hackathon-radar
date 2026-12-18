@@ -155,6 +155,9 @@ export default defineSchema({
           v.literal("clear"),
         ),
         since: v.number(),
+        // An older reaction's taste refresh was skipped in favour of this
+        // one (a burst of reactions ends in a single refresh).
+        covers: v.optional(v.boolean()),
       }),
     ),
     refreshedAt: v.optional(v.number()),
